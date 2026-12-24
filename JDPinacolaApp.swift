@@ -8,11 +8,12 @@ struct JDPinacolaApp: App {
 }
 
 private enum Ink {
-    static let felt = Color(red: 0.035, green: 0.19, blue: 0.135)
-    static let feltLight = Color(red: 0.055, green: 0.25, blue: 0.17)
-    static let paper = Color(red: 0.96, green: 0.925, blue: 0.85)
-    static let gold = Color(red: 0.78, green: 0.60, blue: 0.28)
+    static let felt = Color(red: 0.149, green: 0.239, blue: 0.208)
+    static let feltLight = Color(red: 0.12, green: 0.32, blue: 0.25)
+    static let paper = Color(red: 0.953, green: 0.941, blue: 0.906)
+    static let gold = Color(red: 0.85, green: 0.71, blue: 0.40)
     static let muted = Color(red: 0.72, green: 0.75, blue: 0.68)
+    static let red = Color(red: 0.671, green: 0.282, blue: 0.220)
 }
 
 private enum Suit: String, CaseIterable, Codable {
@@ -88,6 +89,10 @@ private final class Game: ObservableObject {
     @Published var turnStartRequiredCardID: UUID?
     @Published var requiredCardID: UUID?
     @Published var targetMeldID: UUID?
+    @Published var hintText: String?
+    @Published var lastComputerDraw = ""
+    @Published var lastComputerMelds: [[PlayingCard]] = []
+    @Published var lastComputerDiscard: PlayingCard?
 
     init() { restoreSavedGame() }
     func newGame() {
@@ -106,6 +111,7 @@ private final class Game: ObservableObject {
         hand = Array(deck.prefix(13)); computerHand = Array(deck.dropFirst(13).prefix(13))
         stock = Array(deck.dropFirst(27)); discard = [deck[26]]
         melds = []; selected = []; drawn = false
+        hintText = nil; lastComputerDraw = ""; lastComputerMelds = []; lastComputerDiscard = nil
         gameOver = false; roundEnded = false; requiredCardID = nil; targetMeldID = nil
         message = "Pesca dal mazzo o scegli una carta del pozzo."; started = true
         saveGame()
@@ -130,6 +136,7 @@ private final class Game: ObservableObject {
     }
     func toggle(_ card: PlayingCard) {
         guard !gameOver, !roundEnded else { return }
+        hintText = nil
         if selected.contains(card.id) { selected.remove(card.id) } else { selected.insert(card.id) }
     }
     func chooseMeld(_ id: UUID) {
@@ -179,6 +186,7 @@ private final class Game: ObservableObject {
     }
     private func computerTurn() {
         guard !gameOver, !roundEnded else { return }
+        lastComputerMelds = []; lastComputerDiscard = nil
         if stock.isEmpty { finishRound(playerClosed: false); return }
         var requiredCardID: UUID?
         if let pickup = bestDiscardPickup() {
@@ -186,25 +194,81 @@ private final class Game: ObservableObject {
             computerHand += taken
             discard.removeSubrange(pickup.index...)
             requiredCardID = taken.first?.id
+            lastComputerDraw = "Ha raccolto \(taken.count) \(taken.count == 1 ? "carta" : "carte") dal pozzo"
         } else {
             computerHand.append(stock.removeLast())
+            lastComputerDraw = "Ha pescato dal mazzo"
         }
         if let candidate = Self.bestMeld(in: computerHand, containing: requiredCardID) {
+            lastComputerMelds.append(candidate)
             melds.append(Meld(cards: candidate, owner: "Computer"))
             cpuScore += meldPoints(candidate)
             let ids = Set(candidate.map(\.id)); computerHand.removeAll { ids.contains($0.id) }
         }
         while let candidate = Self.bestMeld(in: computerHand) {
+            lastComputerMelds.append(candidate)
             melds.append(Meld(cards: candidate, owner: "Computer"))
             cpuScore += meldPoints(candidate)
             let ids = Set(candidate.map(\.id)); computerHand.removeAll { ids.contains($0.id) }
         }
         if let toss = computerHand.min(by: { $0.points < $1.points }) {
+            lastComputerDiscard = toss
             computerHand.removeAll { $0.id == toss.id }; discard.append(toss)
         }
         if computerHand.isEmpty { cpuScore += 100; finishRound(playerClosed: false); return }
         if stock.isEmpty { finishRound(playerClosed: false); return }
         message = "È il tuo turno. Pesca dal mazzo o dal pozzo."; saveGame()
+    }
+    func requestHint() {
+        selected.removeAll(); targetMeldID = nil
+        guard !gameOver, !roundEnded else { hintText = "La smazzata è terminata."; return }
+        if !drawn {
+            if let pickup = bestPlayerDiscardPickup() {
+                hintText = "Suggerimento: raccogli \(pickup) \(pickup == 1 ? "carta" : "carte") dal pozzo. La prima completa una combinazione."
+            } else {
+                hintText = "Suggerimento: pesca dal mazzo. Poi cerca una scala dello stesso seme o un tris."
+            }
+            return
+        }
+        if let requiredCardID {
+            if let meld = Self.bestMeld(in: hand, containing: requiredCardID) {
+                selected = Set(meld.map(\.id)); hintText = "Suggerimento: cala la combinazione che include la carta presa dal pozzo."; return
+            }
+            hintText = "La carta presa dal pozzo deve entrare in una combinazione prima di poter scartare."; return
+        }
+        for meld in melds where meld.owner == "Tu" {
+            if let card = hand.first(where: { Self.isMeld(meld.cards + [$0]) }) {
+                selected = [card.id]; targetMeldID = meld.id
+                hintText = "Suggerimento: aggiungi \(card.label) \(card.suit.rawValue) alla combinazione evidenziata."; return
+            }
+        }
+        if let candidate = Self.bestMeld(in: hand) {
+            selected = Set(candidate.map(\.id)); hintText = "Suggerimento: cala \(candidate.map { "\($0.label)\($0.suit.rawValue)" }.joined(separator: " · "))."; return
+        }
+        if let card = suggestedDiscard() {
+            selected = [card.id]; hintText = "Suggerimento: scarta \(card.label) \(card.suit.rawValue), così conservi le carte più vicine a una combinazione."
+        } else { hintText = "Seleziona una carta e tocca Scarta." }
+    }
+    private func bestPlayerDiscardPickup() -> Int? {
+        for index in discard.indices.reversed() {
+            let suffix = Array(discard[index...])
+            guard let first = suffix.first else { continue }
+            if Self.bestMeld(in: hand + suffix, containing: first.id) != nil { return suffix.count }
+        }
+        return nil
+    }
+    private func suggestedDiscard() -> PlayingCard? {
+        hand.min { a, b in discardCost(a) < discardCost(b) }
+    }
+    private func discardCost(_ card: PlayingCard) -> Int {
+        var cost = card.points * 10
+        if card.joker { cost += 10_000 }
+        for other in hand where other.id != card.id && !other.joker {
+            if other.rank == card.rank { cost += 32 }
+            if other.suit == card.suit && abs(other.rank - card.rank) == 1 { cost += 24 }
+            if other.suit == card.suit && abs(other.rank - card.rank) == 2 { cost += 10 }
+        }
+        return cost
     }
     private func bestDiscardPickup() -> (index: Int, value: Int)? {
         guard !discard.isEmpty else { return nil }
@@ -361,8 +425,12 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 header.padding(.horizontal, 15).padding(.top, 5)
                 opponent.padding(.top, 12)
+                computerMove.padding(.top, 8)
                 tableCenter.frame(maxHeight: .infinity)
                 Text(game.message).font(.system(size: 13, weight: .medium, design: .rounded)).multilineTextAlignment(.center).foregroundStyle(Ink.paper).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity).background(Ink.feltLight.opacity(0.8), in: Capsule()).padding(.horizontal, 18)
+                if let hint = game.hintText {
+                    Label(hint, systemImage: "lightbulb.fill").font(.system(size: 12, weight: .medium, design: .rounded)).multilineTextAlignment(.leading).foregroundStyle(Ink.felt).padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading).background(Ink.gold, in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 18).padding(.top, 5)
+                }
                 handView(width: geo.size.width).padding(.top, 7)
                 actions.padding(.horizontal, 16).padding(.top, 7).padding(.bottom, 8)
                 if game.roundEnded {
@@ -378,7 +446,7 @@ struct ContentView: View {
             Spacer()
             HStack(spacing: 11) { Text("TU  \(game.score)"); Circle().fill(Ink.gold).frame(width: 4, height: 4); Text("CPU  \(game.cpuScore)") }.font(.system(size: 14, weight: .bold, design: .serif)).foregroundStyle(Ink.felt).padding(.horizontal, 16).padding(.vertical, 10).background(Ink.paper, in: Capsule())
             Spacer()
-            Button { game.newGame() } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(Ink.felt).frame(width: 38, height: 38).background(Ink.paper, in: Circle()) }
+            Button { game.requestHint() } label: { Image(systemName: "lightbulb.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Ink.felt).frame(width: 38, height: 38).background(Ink.gold, in: Circle()) }.accessibilityLabel("Suggerimento")
         }
     }
     private var opponent: some View {
@@ -387,6 +455,26 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 2) { Text("Computer").font(.system(size: 14, weight: .semibold, design: .serif)).foregroundStyle(Ink.paper); Text("\(game.computerHand.count) carte").font(.system(size: 11, design: .rounded)).foregroundStyle(Ink.muted) }
             Spacer(); Text("SMAZZATA  \(String(format: "%02d", game.round))").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1).foregroundStyle(Ink.muted)
         }.padding(.horizontal, 22)
+    }
+    private var computerMove: some View {
+        Group {
+            if !game.lastComputerDraw.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 5) { Image(systemName: "desktopcomputer"); Text("ULTIMA MOSSA · COMPUTER").tracking(0.9); Spacer(); Text(game.lastComputerDraw) }
+                        .font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.gold)
+                    HStack(spacing: 8) {
+                        if game.lastComputerMelds.isEmpty { Text("Nessuna combinazione calata") .font(.system(size: 11, design: .rounded)).foregroundStyle(Ink.paper.opacity(0.8)) }
+                        ForEach(Array(game.lastComputerMelds.enumerated()), id: \.offset) { _, meld in
+                            HStack(spacing: -7) { ForEach(meld) { CardFace(compact: true, card: $0).frame(width: 34, height: 48) } }
+                        }
+                        Spacer(minLength: 0)
+                        if let toss = game.lastComputerDiscard {
+                            VStack(spacing: 1) { CardFace(compact: true, card: toss).frame(width: 34, height: 48); Text("SCARTO").font(.system(size: 7, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
+                        }
+                    }
+                }.padding(.horizontal, 12).padding(.vertical, 8).background(Ink.feltLight.opacity(0.68), in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 18)
+            }
+        }
     }
     private var tableCenter: some View {
         VStack(spacing: 14) {
@@ -410,18 +498,18 @@ struct ContentView: View {
             HStack { Text("TU").font(.system(size: 10, weight: .bold, design: .rounded)).tracking(1.2); Spacer(); Text("\(game.hand.count) carte").font(.system(size: 10, weight: .medium, design: .rounded)); Button("Ordina") { game.hand.sort { $0.suit.rawValue < $1.suit.rawValue } }.font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Ink.gold) }.foregroundStyle(Ink.muted).padding(.horizontal, 17)
             GeometryReader { g in
                 let count = max(game.hand.count, 1)
-                let cardW = min(43.0, max(28.0, (g.size.width - 30) / CGFloat(count)))
+                let cardW = min(50.0, max(31.0, (g.size.width - 30) / CGFloat(count)))
                 let step = count > 1 ? min(cardW * 0.64, (g.size.width - cardW - 18) / CGFloat(count - 1)) : 0
                 ZStack(alignment: .leading) {
                     ForEach(Array(game.hand.enumerated()), id: \.element.id) { idx, card in
                         CardFace(compact: true, selected: game.selected.contains(card.id), card: card)
-                            .frame(width: cardW, height: 60)
+                            .frame(width: cardW, height: 70)
                             .offset(x: 9 + CGFloat(idx) * step, y: game.selected.contains(card.id) ? 0 : 7)
                             .zIndex(game.selected.contains(card.id) ? 2 : Double(idx) / 100)
                             .onTapGesture { game.toggle(card) }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(height: 65).padding(.horizontal, 7)
+            }.frame(height: 75).padding(.horizontal, 7)
         }
     }
     private var actions: some View {
@@ -461,17 +549,58 @@ private struct CardFace: View {
         let value = card?.joker == true ? "★" : (text.map { String($0.dropLast()) } ?? card?.label ?? "A")
         let suit = card?.suit.rawValue ?? (text.map { String($0.suffix(1)) } ?? "♠")
         let isRed = card?.suit.red ?? red
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: compact ? 6 : 12).fill(Ink.paper).shadow(color: .black.opacity(0.18), radius: 3, y: 2)
-            VStack(alignment: .leading, spacing: -2) {
-                Text(value).font(.system(size: compact ? 11 : 27, weight: .bold, design: .serif))
-                Text(card?.joker == true ? "✦" : suit).font(.system(size: compact ? 9 : 22, weight: .bold))
-            }.foregroundStyle(card?.joker == true ? Ink.gold : (isRed ? Color(red: 0.72, green: 0.15, blue: 0.13) : Ink.felt)).padding(compact ? 4 : 9)
-            if selected { RoundedRectangle(cornerRadius: compact ? 6 : 12).stroke(Ink.gold, lineWidth: 2.5).shadow(color: Ink.gold.opacity(0.6), radius: 5) }
-        }.frame(width: compact ? 43 : 82, height: compact ? 60 : 116).overlay(alignment: .bottomTrailing) { if !compact { Text(card?.joker == true ? "✦" : suit).font(.system(size: 19)).foregroundStyle(isRed ? .red : Ink.felt).padding(8) } }
+        let tone = card?.joker == true ? Ink.gold : (isRed ? Ink.red : Ink.felt)
+        GeometryReader { proxy in
+            let w = proxy.size.width, h = proxy.size.height
+            ZStack {
+                RoundedRectangle(cornerRadius: w * 0.14).fill(Ink.paper)
+                RoundedRectangle(cornerRadius: w * 0.12).stroke(Ink.felt.opacity(0.18), lineWidth: 0.7).padding(w * 0.055)
+                if card?.joker == true {
+                    VStack(spacing: 0) {
+                        Text("JD").font(.system(size: w * 0.25, weight: .black, design: .serif)).tracking(1)
+                        Image(systemName: "sparkles").font(.system(size: w * 0.54, weight: .medium))
+                        Text("JOLLY").font(.system(size: w * 0.14, weight: .black, design: .rounded)).tracking(1.3)
+                    }.foregroundStyle(Ink.gold).frame(maxWidth: .infinity, maxHeight: .infinity).background { RoundedRectangle(cornerRadius: w * 0.08).fill(Ink.felt.opacity(0.08)).padding(w * 0.13) }
+                } else {
+                    VStack(spacing: 0) {
+                        HStack(alignment: .top) { corner(value: value, suit: suit, tone: tone, width: w); Spacer(minLength: 0) }.padding(w * 0.10)
+                        Spacer(minLength: 0)
+                        VStack(spacing: -h * 0.025) {
+                            if ["J", "Q", "K"].contains(value) {
+                                Text(value == "J" ? "♞" : value == "Q" ? "♕" : "♔")
+                                    .font(.system(size: w * (compact ? 0.73 : 0.77), weight: .regular, design: .serif))
+                                Text(suit).font(.system(size: w * 0.24, weight: .bold))
+                            } else if value == "A" {
+                                Text(suit).font(.system(size: w * 0.76, weight: .bold, design: .serif))
+                            } else {
+                                Text(suit).font(.system(size: w * 0.62, weight: .bold, design: .serif))
+                            }
+                        }.foregroundStyle(tone).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Spacer(minLength: 0)
+                        HStack { Spacer(minLength: 0); corner(value: value, suit: suit, tone: tone, width: w).rotationEffect(.degrees(180)) }.padding(w * 0.10)
+                    }
+                }
+                if selected { RoundedRectangle(cornerRadius: w * 0.14).stroke(Ink.gold, lineWidth: max(2, w * 0.055)).shadow(color: Ink.gold.opacity(0.7), radius: 5) }
+            }
+            .overlay(RoundedRectangle(cornerRadius: w * 0.14).stroke(.white.opacity(0.68), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
+        }
+        .frame(width: compact ? 48 : 82, height: compact ? 68 : 116)
+    }
+    private func corner(value: String, suit: String, tone: Color, width: CGFloat) -> some View {
+        VStack(spacing: -width * 0.025) {
+            Text(value).font(.system(size: width * 0.24, weight: .heavy, design: .serif))
+            Text(suit).font(.system(size: width * 0.20, weight: .bold, design: .serif))
+        }.foregroundStyle(tone)
     }
 }
 
 private struct CardBack: View {
-    var body: some View { RoundedRectangle(cornerRadius: 8).fill(Ink.paper).overlay(RoundedRectangle(cornerRadius: 6).stroke(Ink.gold.opacity(0.65), lineWidth: 1).padding(4)).overlay(Image(systemName: "suit.club.fill").font(.system(size: 17)).foregroundStyle(Ink.gold)).shadow(color: .black.opacity(0.25), radius: 5, y: 3) }
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8).fill(Ink.feltLight)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Ink.gold, lineWidth: 1.2).padding(4))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Ink.gold.opacity(0.65), lineWidth: 0.8).padding(8))
+            .overlay { VStack(spacing: 1) { Image(systemName: "suit.spade.fill").font(.system(size: 15)); Text("JD").font(.system(size: 12, weight: .black, design: .serif)) }.foregroundStyle(Ink.gold) }
+            .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+    }
 }
