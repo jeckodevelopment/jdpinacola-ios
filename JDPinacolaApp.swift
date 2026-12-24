@@ -53,6 +53,7 @@ private struct GameSave: Codable {
     var cpuScore: Int
     var round: Int
     var gameOver: Bool
+    var roundEnded: Bool
     var drawn: Bool
     var requiredCardID: UUID?
     var turnStartHand: [PlayingCard]
@@ -78,6 +79,7 @@ private final class Game: ObservableObject {
     @Published var started = false
     @Published var round = 1
     @Published var gameOver = false
+    @Published var roundEnded = false
     @Published var turnStartHand: [PlayingCard] = []
     @Published var turnStartStock: [PlayingCard] = []
     @Published var turnStartDiscard: [PlayingCard] = []
@@ -89,24 +91,33 @@ private final class Game: ObservableObject {
 
     init() { restoreSavedGame() }
     func newGame() {
+        score = 0; cpuScore = 0; round = 1
+        dealRound()
+    }
+    func nextRound() {
+        guard roundEnded, !gameOver else { return }
+        round += 1
+        dealRound()
+    }
+    private func dealRound() {
         var deck = (0..<2).flatMap { copy in Suit.allCases.flatMap { suit in (1...13).map { PlayingCard(rank: $0, suit: suit, copy: copy) } } }
         deck += (0..<4).map { PlayingCard(rank: 0, copy: $0, joker: true) }
         deck.shuffle()
         hand = Array(deck.prefix(13)); computerHand = Array(deck.dropFirst(13).prefix(13))
         stock = Array(deck.dropFirst(27)); discard = [deck[26]]
-        melds = []; selected = []; drawn = false; score = 0; cpuScore = 0; round = 1
-        gameOver = false; requiredCardID = nil; targetMeldID = nil
+        melds = []; selected = []; drawn = false
+        gameOver = false; roundEnded = false; requiredCardID = nil; targetMeldID = nil
         message = "Pesca dal mazzo o scegli una carta del pozzo."; started = true
         saveGame()
     }
     func drawStock() {
-        guard !drawn, !gameOver, !stock.isEmpty else { return }
+        guard !drawn, !gameOver, !roundEnded, !stock.isEmpty else { return }
         beginTurnIfNeeded()
         guard let card = stock.popLast() else { return }
         hand.append(card); drawn = true; message = "Seleziona le carte da calare o una carta da scartare."; saveGame()
     }
     func takeDiscard(at index: Int) {
-        guard !drawn, !gameOver, index >= 0, index < discard.count else { return }
+        guard !drawn, !gameOver, !roundEnded, index >= 0, index < discard.count else { return }
         beginTurnIfNeeded()
         let picked = Array(discard[index...]); hand += picked; discard.removeSubrange(index...); drawn = true
         requiredCardID = picked.first?.id
@@ -118,7 +129,7 @@ private final class Game: ObservableObject {
         turnStartRequiredCardID = requiredCardID
     }
     func toggle(_ card: PlayingCard) {
-        guard !gameOver else { return }
+        guard !gameOver, !roundEnded else { return }
         if selected.contains(card.id) { selected.remove(card.id) } else { selected.insert(card.id) }
     }
     func chooseMeld(_ id: UUID) {
@@ -126,7 +137,7 @@ private final class Game: ObservableObject {
         targetMeldID = targetMeldID == id ? nil : id
     }
     func layDown() {
-        guard !gameOver else { return }
+        guard !gameOver, !roundEnded else { return }
         let cards = hand.filter { selected.contains($0.id) }
         guard targetMeldID == nil ? (cards.count >= 3 && Self.isMeld(cards)) : !cards.isEmpty else {
             message = targetMeldID == nil ? "Servono almeno 3 carte valide: scala dello stesso seme o tris/poker." : "Seleziona le carte da aggiungere alla combinazione."; return
@@ -153,7 +164,7 @@ private final class Game: ObservableObject {
         else { saveGame() }
     }
     func discardSelected() {
-        guard drawn, selected.count == 1, let card = hand.first(where: { selected.contains($0.id) }) else { message = "Seleziona una carta da scartare."; return }
+        guard drawn, !gameOver, !roundEnded, selected.count == 1, let card = hand.first(where: { selected.contains($0.id) }) else { message = "Seleziona una carta da scartare."; return }
         if requiredCardID != nil { message = "Prima devi calare una combinazione con la carta presa dal pozzo."; return }
         hand.removeAll { $0.id == card.id }; discard.append(card); selected.removeAll(); drawn = false
         if hand.isEmpty { score += 100; finishRound(playerClosed: true) }
@@ -166,7 +177,7 @@ private final class Game: ObservableObject {
         requiredCardID = turnStartRequiredCardID; targetMeldID = nil; selected.removeAll(); drawn = false; message = "Turno annullato. Pesca di nuovo."; saveGame()
     }
     private func computerTurn() {
-        guard !gameOver else { return }
+        guard !gameOver, !roundEnded else { return }
         if stock.isEmpty { finishRound(playerClosed: false); return }
         computerHand.append(stock.removeLast())
         if let candidate = Self.bestMeld(in: computerHand) {
@@ -179,16 +190,17 @@ private final class Game: ObservableObject {
         }
         if computerHand.isEmpty { cpuScore += 100; finishRound(playerClosed: false); return }
         if stock.isEmpty { finishRound(playerClosed: false); return }
-        round += 1; message = "È il tuo turno. Pesca dal mazzo o dal pozzo."; saveGame()
+        message = "È il tuo turno. Pesca dal mazzo o dal pozzo."; saveGame()
     }
     private func finishRound(playerClosed: Bool) {
         score -= hand.reduce(0) { $0 + $1.points }
         cpuScore -= computerHand.reduce(0) { $0 + $1.points }
-        gameOver = true; drawn = false; selected.removeAll()
+        roundEnded = true; drawn = false; selected.removeAll()
         if score >= 1000 || cpuScore >= 1000 {
+            gameOver = true
             message = score > cpuScore ? "Hai vinto la partita!" : (score == cpuScore ? "La partita è pari." : "Il computer vince la partita.")
         } else {
-            message = playerClosed ? "Hai chiuso la smazzata! Bonus +100." : "Smazzata terminata."
+            message = playerClosed ? "Hai chiuso la smazzata! Bonus +100." : "Smazzata terminata. Tocca per iniziare la prossima."
         }
         saveGame()
     }
@@ -234,7 +246,7 @@ private final class Game: ObservableObject {
     }
     private func saveGame() {
         let state = GameSave(hand: hand, computerHand: computerHand, melds: melds, discard: discard, stock: stock,
-                             score: score, cpuScore: cpuScore, round: round, gameOver: gameOver, drawn: drawn,
+                             score: score, cpuScore: cpuScore, round: round, gameOver: gameOver, roundEnded: roundEnded, drawn: drawn,
                              requiredCardID: requiredCardID, turnStartHand: turnStartHand, turnStartStock: turnStartStock,
                              turnStartDiscard: turnStartDiscard, turnStartMelds: turnStartMelds,
                              turnStartScore: turnStartScore, turnStartRequiredCardID: turnStartRequiredCardID)
@@ -247,13 +259,13 @@ private final class Game: ObservableObject {
               state.hand.count <= 20, state.computerHand.count <= 20, state.stock.count <= 108 else { return }
         hand = state.hand; computerHand = state.computerHand; melds = state.melds
         discard = state.discard; stock = state.stock; score = state.score
-        cpuScore = state.cpuScore; round = state.round; gameOver = state.gameOver
+        cpuScore = state.cpuScore; round = state.round; gameOver = state.gameOver; roundEnded = state.roundEnded
         drawn = state.drawn; selected.removeAll(); requiredCardID = state.requiredCardID; targetMeldID = nil
         turnStartHand = state.turnStartHand; turnStartStock = state.turnStartStock
         turnStartDiscard = state.turnStartDiscard; turnStartMelds = state.turnStartMelds
         turnStartScore = state.turnStartScore; turnStartRequiredCardID = state.turnStartRequiredCardID
         started = true
-        message = state.gameOver ? "Partita terminata. Puoi iniziarne una nuova." : (state.drawn ? "Turno ripreso. Completa la mossa." : "Partita ripresa. È il tuo turno.")
+        message = state.gameOver ? "Partita terminata. Puoi iniziarne una nuova." : (state.roundEnded ? "Smazzata terminata. Puoi continuare la partita." : (state.drawn ? "Turno ripreso. Completa la mossa." : "Partita ripresa. È il tuo turno."))
     }
 }
 
@@ -293,8 +305,8 @@ struct ContentView: View {
                 Text(game.message).font(.system(size: 13, weight: .medium, design: .rounded)).multilineTextAlignment(.center).foregroundStyle(Ink.paper).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity).background(Ink.feltLight.opacity(0.8), in: Capsule()).padding(.horizontal, 18)
                 handView(width: geo.size.width).padding(.top, 7)
                 actions.padding(.horizontal, 16).padding(.top, 7).padding(.bottom, 8)
-                if game.gameOver {
-                    Button { game.newGame() } label: { Label("Nuova partita", systemImage: "arrow.clockwise").font(.system(size: 15, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 12).background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt) }.padding(.horizontal, 18).padding(.bottom, 8)
+                if game.roundEnded {
+                    Button { game.gameOver ? game.newGame() : game.nextRound() } label: { Label(game.gameOver ? "Nuova partita" : "Prossima smazzata", systemImage: "arrow.clockwise").font(.system(size: 15, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 12).background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt) }.padding(.horizontal, 18).padding(.bottom, 8)
                 }
                 footer
             }
@@ -324,7 +336,7 @@ struct ContentView: View {
                 }.disabled(game.drawn || game.gameOver || game.stock.isEmpty)
                 Button { if !game.discard.isEmpty { game.takeDiscard(at: max(0, game.discard.count - 1)) } } label: {
                     VStack(spacing: 5) { ZStack { if game.discard.count > 1 { CardFace(compact: true, card: game.discard[game.discard.count - 2]).rotationEffect(.degrees(-7)).offset(x: -5) }; if let c = game.discard.last { CardFace(compact: true, card: c) } else { RoundedRectangle(cornerRadius: 7).fill(Ink.paper.opacity(0.1)).frame(width: 50, height: 70) } }.frame(width: 58, height: 70); Text("POZZO  \(game.discard.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
-                }.disabled(game.drawn || game.discard.isEmpty)
+                }.disabled(game.drawn || game.gameOver || game.roundEnded || game.discard.isEmpty)
             }
             if !game.melds.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 9) { ForEach(game.melds) { meld in VStack(alignment: .leading, spacing: 3) { Text(meld.owner.uppercased()).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted); HStack(spacing: -7) { ForEach(meld.cards) { CardFace(compact: true, card: $0) } } }.padding(3).background(game.targetMeldID == meld.id ? Ink.gold.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 8)).onTapGesture { game.chooseMeld(meld.id) } } }.padding(.horizontal, 12) }
@@ -354,8 +366,8 @@ struct ContentView: View {
     }
     private var actions: some View {
         HStack(spacing: 9) {
-            Button { game.layDown() } label: { Label(game.targetMeldID == nil ? "Cala" : "Attacca", systemImage: "rectangle.stack.fill").font(.system(size: 14, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 13).background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt) }.disabled(game.gameOver || !game.drawn)
-            Button { game.discardSelected() } label: { Label("Scarta", systemImage: "arrow.up.right").font(.system(size: 14, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 13).overlay(Capsule().stroke(Ink.paper.opacity(0.7), lineWidth: 1.2)).foregroundStyle(Ink.paper) }.disabled(game.gameOver || !game.drawn)
+            Button { game.layDown() } label: { Label(game.targetMeldID == nil ? "Cala" : "Attacca", systemImage: "rectangle.stack.fill").font(.system(size: 14, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 13).background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt) }.disabled(game.gameOver || game.roundEnded || !game.drawn)
+            Button { game.discardSelected() } label: { Label("Scarta", systemImage: "arrow.up.right").font(.system(size: 14, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 13).overlay(Capsule().stroke(Ink.paper.opacity(0.7), lineWidth: 1.2)).foregroundStyle(Ink.paper) }.disabled(game.gameOver || game.roundEnded || !game.drawn)
         }
     }
     private var footer: some View {
