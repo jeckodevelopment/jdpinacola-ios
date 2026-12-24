@@ -1,0 +1,15 @@
+name: iOS Build
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iPhone app
+        run: xcodebuild -project JDPinacola.xcodeproj -scheme JDPinacola -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
