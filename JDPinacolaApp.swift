@@ -179,8 +179,21 @@ private final class Game: ObservableObject {
     private func computerTurn() {
         guard !gameOver, !roundEnded else { return }
         if stock.isEmpty { finishRound(playerClosed: false); return }
-        computerHand.append(stock.removeLast())
-        if let candidate = Self.bestMeld(in: computerHand) {
+        var requiredCardID: UUID?
+        if let pickup = bestDiscardPickup() {
+            let taken = Array(discard[pickup.index...])
+            computerHand += taken
+            discard.removeSubrange(pickup.index...)
+            requiredCardID = taken.first?.id
+        } else {
+            computerHand.append(stock.removeLast())
+        }
+        if let candidate = Self.bestMeld(in: computerHand, containing: requiredCardID) {
+            melds.append(Meld(cards: candidate, owner: "Computer"))
+            cpuScore += meldPoints(candidate)
+            let ids = Set(candidate.map(\.id)); computerHand.removeAll { ids.contains($0.id) }
+        }
+        while let candidate = Self.bestMeld(in: computerHand) {
             melds.append(Meld(cards: candidate, owner: "Computer"))
             cpuScore += meldPoints(candidate)
             let ids = Set(candidate.map(\.id)); computerHand.removeAll { ids.contains($0.id) }
@@ -191,6 +204,21 @@ private final class Game: ObservableObject {
         if computerHand.isEmpty { cpuScore += 100; finishRound(playerClosed: false); return }
         if stock.isEmpty { finishRound(playerClosed: false); return }
         message = "È il tuo turno. Pesca dal mazzo o dal pozzo."; saveGame()
+    }
+    private func bestDiscardPickup() -> (index: Int, value: Int)? {
+        guard !discard.isEmpty else { return nil }
+        var best: (index: Int, value: Int)?
+        for index in discard.indices.reversed() {
+            let suffix = Array(discard[index...])
+            guard let first = suffix.first else { continue }
+            let possibleHand = computerHand + suffix
+            guard let meld = Self.bestMeld(in: possibleHand, containing: first.id) else { continue }
+            let meldValue = meld.reduce(0) { $0 + $1.points }
+            let pickupCost = suffix.dropFirst().reduce(0) { $0 + $1.points }
+            let value = meldValue - pickupCost
+            if best == nil || value > best!.value { best = (index, value) }
+        }
+        return best
     }
     private func finishRound(playerClosed: Bool) {
         score -= hand.reduce(0) { $0 + $1.points }
@@ -204,31 +232,62 @@ private final class Game: ObservableObject {
         }
         saveGame()
     }
-    private static func bestMeld(in cards: [PlayingCard]) -> [PlayingCard]? {
+    private static func bestMeld(in cards: [PlayingCard], containing id: UUID? = nil) -> [PlayingCard]? {
+        meldCandidates(in: cards).filter { id == nil || $0.contains(where: { $0.id == id }) }
+            .max { a, b in a.reduce(0) { $0 + $1.points } < b.reduce(0) { $0 + $1.points } }
+    }
+    private static func meldCandidates(in cards: [PlayingCard]) -> [[PlayingCard]] {
         let natural = cards.filter { !$0.joker }
+        let joker = cards.first(where: \.joker)
         var candidates: [[PlayingCard]] = []
-        for rank in Set(natural.map(\.rank)) {
+        for rank in 1...13 {
             let group = Suit.allCases.compactMap { suit in natural.first { $0.rank == rank && $0.suit == suit } }
-            if group.count >= 3 { candidates.append(Array(group.prefix(4))) }
+            candidates += combinations(group, count: 3).filter(isMeld)
+            candidates += combinations(group, count: 4).filter(isMeld)
+            if let joker { candidates += combinations(group, count: 2).map { $0 + [joker] }.filter(isMeld) }
         }
         for suit in Suit.allCases {
-            let group = natural.filter { $0.suit == suit }.sorted { $0.rank < $1.rank }
-            var run: [PlayingCard] = []
-            for card in group {
-                if let last = run.last, card.rank != last.rank + 1 {
-                    if run.count >= 3 { candidates.append(run) }; run = []
+            var cardsByRank: [Int: PlayingCard] = [:]
+            let suitCards = natural.filter { $0.suit == suit }
+            for rank in 2...13 { cardsByRank[rank] = suitCards.first { $0.rank == rank } }
+            let aces = suitCards.filter { $0.rank == 1 }
+            cardsByRank[1] = aces.first
+            cardsByRank[14] = aces.count > 1 ? aces.dropFirst().first : aces.first
+            for low in 1...12 {
+                for high in (low + 2)...14 where high >= low + 2 {
+                    let length = high - low + 1
+                    let sequence = (low...high).compactMap { cardsByRank[$0] }
+                    let missing = length - sequence.count
+                    guard sequence.count >= 2, missing <= (joker == nil ? 0 : 1) else { continue }
+                    var meld = sequence
+                    if missing == 1, let joker { meld.append(joker) }
+                    if isMeld(meld) { candidates.append(meld) }
                 }
-                run.append(card)
             }
-            if run.count >= 3 { candidates.append(run) }
         }
-        return candidates.max { a, b in a.reduce(0) { $0 + $1.points } < b.reduce(0) { $0 + $1.points } }
+        return candidates
+    }
+    private static func combinations(_ cards: [PlayingCard], count: Int) -> [[PlayingCard]] {
+        guard count > 0, cards.count >= count else { return [] }
+        if count == 1 { return cards.map { [$0] } }
+        var result: [[PlayingCard]] = []
+        for index in 0...(cards.count - count) {
+            for tail in combinations(Array(cards.dropFirst(index + 1)), count: count - 1) {
+                result.append([cards[index]] + tail)
+            }
+        }
+        return result
     }
     static func isMeld(_ cards: [PlayingCard]) -> Bool {
+        guard Set(cards.map(\.id)).count == cards.count else { return false }
         let naturals = cards.filter { !$0.joker }
         guard cards.count >= 3, cards.filter(\.joker).count <= 1, naturals.count >= 2 else { return false }
         if Set(naturals.map(\.rank)).count == 1, Set(naturals.map(\.suit)).count == naturals.count { return true }
         guard Set(naturals.map(\.suit)).count == 1 else { return false }
+        if cards.count == 14, cards.allSatisfy({ !$0.joker }), naturals.filter({ $0.rank == 1 }).count == 2 {
+            let nonAces = naturals.filter { $0.rank != 1 }.map(\.rank)
+            if Set(nonAces) == Set(2...13) && nonAces.count == 12 && Set(naturals.filter({ $0.rank == 1 }).map(\.id)).count == 2 { return true }
+        }
         var ranks = naturals.map(\.rank)
         if ranks.contains(1), ranks.contains(where: { $0 >= 11 }) { ranks = ranks.map { $0 == 1 ? 14 : $0 } }
         ranks.sort()
