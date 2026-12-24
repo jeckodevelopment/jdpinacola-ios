@@ -133,6 +133,7 @@ private final class Game: ObservableObject {
         if selected.contains(card.id) { selected.remove(card.id) } else { selected.insert(card.id) }
     }
     func chooseMeld(_ id: UUID) {
+        guard drawn, !gameOver, !roundEnded else { return }
         guard melds.first(where: { $0.id == id })?.owner == "Tu" else { return }
         targetMeldID = targetMeldID == id ? nil : id
     }
@@ -392,7 +393,7 @@ struct ContentView: View {
             HStack(spacing: 18) {
                 Button { game.drawStock() } label: {
                     VStack(spacing: 5) { CardBack().frame(width: 50, height: 70); Text("MAZZO  \(game.stock.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
-                }.disabled(game.drawn || game.gameOver || game.stock.isEmpty)
+                }.disabled(game.drawn || game.gameOver || game.roundEnded || game.stock.isEmpty)
                 Button { if !game.discard.isEmpty { game.takeDiscard(at: max(0, game.discard.count - 1)) } } label: {
                     VStack(spacing: 5) { ZStack { if game.discard.count > 1 { CardFace(compact: true, card: game.discard[game.discard.count - 2]).rotationEffect(.degrees(-7)).offset(x: -5) }; if let c = game.discard.last { CardFace(compact: true, card: c) } else { RoundedRectangle(cornerRadius: 7).fill(Ink.paper.opacity(0.1)).frame(width: 50, height: 70) } }.frame(width: 58, height: 70); Text("POZZO  \(game.discard.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
                 }.disabled(game.drawn || game.gameOver || game.roundEnded || game.discard.isEmpty)
@@ -430,7 +431,7 @@ struct ContentView: View {
         }
     }
     private var footer: some View {
-        HStack { Button { game.undoTurn() } label: { Label("Annulla", systemImage: "arrow.uturn.backward").font(.system(size: 10, weight: .medium, design: .rounded)) }; Spacer(); Text("PARTITA SALVATA").font(.system(size: 8, weight: .bold, design: .rounded)).tracking(1.1); Spacer(); Button { game.newGame() } label: { Label("Nuova", systemImage: "arrow.clockwise").font(.system(size: 10, weight: .medium, design: .rounded)) } }.foregroundStyle(Ink.muted).padding(.horizontal, 19).padding(.bottom, 3)
+        HStack { Button { game.undoTurn() } label: { Label("Annulla", systemImage: "arrow.uturn.backward").font(.system(size: 10, weight: .medium, design: .rounded)) }.disabled(!game.drawn || game.roundEnded || game.gameOver); Spacer(); Text("PARTITA SALVATA").font(.system(size: 8, weight: .bold, design: .rounded)).tracking(1.1); Spacer(); Button { game.newGame() } label: { Label("Nuova", systemImage: "arrow.clockwise").font(.system(size: 10, weight: .medium, design: .rounded)) } }.foregroundStyle(Ink.muted).padding(.horizontal, 19).padding(.bottom, 3)
     }
     private var rules: some View {
         ZStack { Ink.paper.ignoresSafeArea(); ScrollView { VStack(alignment: .leading, spacing: 17) {
