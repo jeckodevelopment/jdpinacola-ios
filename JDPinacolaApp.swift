@@ -426,7 +426,7 @@ struct ContentView: View {
                 header.padding(.horizontal, 15).padding(.top, 5)
                 opponent.padding(.top, 12)
                 computerMove.padding(.top, 8)
-                tableCenter.frame(maxHeight: .infinity)
+                tableCenter.frame(height: min(geo.size.height * 0.30, 238)).frame(maxHeight: .infinity, alignment: .top)
                 Text(game.message).font(.system(size: 13, weight: .medium, design: .rounded)).multilineTextAlignment(.center).foregroundStyle(Ink.paper).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity).background(Ink.feltLight.opacity(0.8), in: Capsule()).padding(.horizontal, 18)
                 if let hint = game.hintText {
                     Label(hint, systemImage: "lightbulb.fill").font(.system(size: 12, weight: .medium, design: .rounded)).multilineTextAlignment(.leading).foregroundStyle(Ink.felt).padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading).background(Ink.gold, in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 18).padding(.top, 5)
@@ -498,12 +498,11 @@ struct ContentView: View {
             HStack { Text("TU").font(.system(size: 10, weight: .bold, design: .rounded)).tracking(1.2); Spacer(); Text("\(game.hand.count) carte").font(.system(size: 10, weight: .medium, design: .rounded)); Button("Ordina") { game.hand.sort { $0.suit.rawValue < $1.suit.rawValue } }.font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Ink.gold) }.foregroundStyle(Ink.muted).padding(.horizontal, 17)
             GeometryReader { g in
                 let count = max(game.hand.count, 1)
-                let cardW = min(50.0, max(31.0, (g.size.width - 30) / CGFloat(count)))
-                let step = count > 1 ? min(cardW * 0.64, (g.size.width - cardW - 18) / CGFloat(count - 1)) : 0
+                let cardW = min(43.0, max(27.0, (g.size.width - 24) / CGFloat(count)))
+                let step = count > 1 ? min(cardW * 0.68, (g.size.width - cardW - 14) / CGFloat(count - 1)) : 0
                 ZStack(alignment: .leading) {
                     ForEach(Array(game.hand.enumerated()), id: \.element.id) { idx, card in
-                        CardFace(compact: true, selected: game.selected.contains(card.id), card: card)
-                            .frame(width: cardW, height: 70)
+                        CardFace(compact: true, selected: game.selected.contains(card.id), card: card, cardWidth: cardW, cardHeight: cardW * 1.43)
                             .offset(x: 9 + CGFloat(idx) * step, y: game.selected.contains(card.id) ? 0 : 7)
                             .zIndex(game.selected.contains(card.id) ? 2 : Double(idx) / 100)
                             .onTapGesture { game.toggle(card) }
@@ -545,6 +544,8 @@ private struct CardFace: View {
     var compact = true
     var selected = false
     var card: PlayingCard? = nil
+    var cardWidth: CGFloat? = nil
+    var cardHeight: CGFloat? = nil
     var body: some View {
         let value = card?.joker == true ? "★" : (text.map { String($0.dropLast()) } ?? card?.label ?? "A")
         let suit = card?.suit.rawValue ?? (text.map { String($0.suffix(1)) } ?? "♠")
@@ -567,13 +568,19 @@ private struct CardFace: View {
                         Spacer(minLength: 0)
                         VStack(spacing: -h * 0.025) {
                             if ["J", "Q", "K"].contains(value) {
-                                Text(value == "J" ? "♞" : value == "Q" ? "♕" : "♔")
-                                    .font(.system(size: w * (compact ? 0.73 : 0.77), weight: .regular, design: .serif))
-                                Text(suit).font(.system(size: w * 0.24, weight: .bold))
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: w * 0.12).fill(tone.opacity(0.07)).padding(w * 0.17)
+                                    VStack(spacing: -h * 0.035) {
+                                        Text(suit).font(.system(size: w * 0.22, weight: .semibold, design: .serif))
+                                        Text(value == "J" ? "♞" : value == "Q" ? "♕" : "♔")
+                                            .font(.system(size: w * (compact ? 0.59 : 0.65), weight: .regular, design: .serif))
+                                        Text(suit).font(.system(size: w * 0.22, weight: .semibold, design: .serif)).rotationEffect(.degrees(180))
+                                    }
+                                }
                             } else if let rank = card?.rank, (2...10).contains(rank) {
                                 pipGrid(rank: rank, suit: suit, width: w)
                             } else if value == "A" {
-                                Text(suit).font(.system(size: w * 0.76, weight: .bold, design: .serif))
+                                Text(suit).font(.system(size: w * 0.57, weight: .regular, design: .serif))
                             } else {
                                 Text(suit).font(.system(size: w * 0.62, weight: .bold, design: .serif))
                             }
@@ -587,7 +594,7 @@ private struct CardFace: View {
             .overlay(RoundedRectangle(cornerRadius: w * 0.14).stroke(.white.opacity(0.68), lineWidth: 0.8))
             .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
         }
-        .frame(width: compact ? 48 : 82, height: compact ? 68 : 116)
+        .frame(width: cardWidth ?? (compact ? 48 : 82), height: cardHeight ?? (compact ? 68 : 116))
     }
     private func corner(value: String, suit: String, tone: Color, width: CGFloat) -> some View {
         VStack(spacing: -width * 0.025) {
