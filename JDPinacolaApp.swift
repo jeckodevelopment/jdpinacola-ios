@@ -276,11 +276,11 @@ struct ContentView: View {
                     VStack(spacing: 5) { CardBack().frame(width: 50, height: 70); Text("MAZZO  \(game.stock.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
                 }.disabled(game.drawn || game.gameOver || game.stock.isEmpty)
                 Button { if !game.discard.isEmpty { game.takeDiscard(at: max(0, game.discard.count - 1)) } } label: {
-                    VStack(spacing: 5) { ZStack { if game.discard.count > 1 { CardFace(card: game.discard[game.discard.count - 2], compact: true).rotationEffect(.degrees(-7)).offset(x: -5) }; if let c = game.discard.last { CardFace(card: c, compact: true) } else { RoundedRectangle(cornerRadius: 7).fill(Ink.paper.opacity(0.1)).frame(width: 50, height: 70) } }.frame(width: 58, height: 70); Text("POZZO  \(game.discard.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
+                    VStack(spacing: 5) { ZStack { if game.discard.count > 1 { CardFace(compact: true, card: game.discard[game.discard.count - 2]).rotationEffect(.degrees(-7)).offset(x: -5) }; if let c = game.discard.last { CardFace(compact: true, card: c) } else { RoundedRectangle(cornerRadius: 7).fill(Ink.paper.opacity(0.1)).frame(width: 50, height: 70) } }.frame(width: 58, height: 70); Text("POZZO  \(game.discard.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
                 }.disabled(game.drawn || game.discard.isEmpty)
             }
             if !game.melds.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 9) { ForEach(game.melds) { meld in VStack(alignment: .leading, spacing: 3) { Text(meld.owner.uppercased()).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted); HStack(spacing: -7) { ForEach(meld.cards) { CardFace(card: $0, compact: true) } } }.padding(3).background(game.targetMeldID == meld.id ? Ink.gold.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 8)).onTapGesture { game.chooseMeld(meld.id) } } }.padding(.horizontal, 12) }
+                ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 9) { ForEach(game.melds) { meld in VStack(alignment: .leading, spacing: 3) { Text(meld.owner.uppercased()).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted); HStack(spacing: -7) { ForEach(meld.cards) { CardFace(compact: true, card: $0) } } }.padding(3).background(game.targetMeldID == meld.id ? Ink.gold.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 8)).onTapGesture { game.chooseMeld(meld.id) } } }.padding(.horizontal, 12) }
             } else {
                 VStack(spacing: 3) { Image(systemName: "suit.club.fill").font(.system(size: 19)).foregroundStyle(Ink.gold.opacity(0.8)); Text("IL TAVOLO ASPETTA LE TUE CARTE").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1).foregroundStyle(Ink.muted) }.padding(.top, 4)
             }
@@ -295,7 +295,7 @@ struct ContentView: View {
                 let step = count > 1 ? min(cardW * 0.64, (g.size.width - cardW - 18) / CGFloat(count - 1)) : 0
                 ZStack(alignment: .leading) {
                     ForEach(Array(game.hand.enumerated()), id: \.element.id) { idx, card in
-                        CardFace(card: card, compact: true, selected: game.selected.contains(card.id))
+                        CardFace(compact: true, selected: game.selected.contains(card.id), card: card)
                             .frame(width: cardW, height: 60)
                             .offset(x: 9 + CGFloat(idx) * step, y: game.selected.contains(card.id) ? 0 : 7)
                             .zIndex(game.selected.contains(card.id) ? 2 : Double(idx) / 100)
