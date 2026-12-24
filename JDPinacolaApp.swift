@@ -45,6 +45,7 @@ private struct Meld: Identifiable {
 @MainActor
 private final class Game: ObservableObject {
     @Published var hand: [PlayingCard] = []
+    @Published var computerHand: [PlayingCard] = []
     @Published var melds: [Meld] = []
     @Published var discard: [PlayingCard] = []
     @Published var stock: [PlayingCard] = []
@@ -55,52 +56,157 @@ private final class Game: ObservableObject {
     @Published var cpuScore = 0
     @Published var started = false
     @Published var round = 1
+    @Published var gameOver = false
+    @Published var turnStartHand: [PlayingCard] = []
+    @Published var turnStartStock: [PlayingCard] = []
+    @Published var turnStartDiscard: [PlayingCard] = []
+    @Published var turnStartMelds: [Meld] = []
+    @Published var turnStartScore = 0
+    @Published var turnStartRequiredCardID: UUID?
+    @Published var requiredCardID: UUID?
+    @Published var targetMeldID: UUID?
 
-    init() { newGame() }
+    init() {}
     func newGame() {
         var deck = (0..<2).flatMap { copy in Suit.allCases.flatMap { suit in (1...13).map { PlayingCard(rank: $0, suit: suit, copy: copy) } } }
         deck += (0..<4).map { PlayingCard(rank: 0, copy: $0, joker: true) }
-        deck.shuffle(); hand = Array(deck.prefix(13)); stock = Array(deck.dropFirst(26)); discard = [deck[25]]
-        melds = []; selected = []; drawn = false; score = 0; cpuScore = 0; message = "Pesca dal mazzo o scegli una carta del pozzo."; started = true
+        deck.shuffle()
+        hand = Array(deck.prefix(13)); computerHand = Array(deck.dropFirst(13).prefix(13))
+        stock = Array(deck.dropFirst(27)); discard = [deck[26]]
+        melds = []; selected = []; drawn = false; score = 0; cpuScore = 0; round = 1
+        gameOver = false; requiredCardID = nil; targetMeldID = nil
+        message = "Pesca dal mazzo o scegli una carta del pozzo."; started = true
     }
     func drawStock() {
-        guard !drawn, let card = stock.popLast() else { return }
+        guard !drawn, !gameOver, !stock.isEmpty else { return }
+        beginTurnIfNeeded()
+        guard let card = stock.popLast() else { return }
         hand.append(card); drawn = true; message = "Seleziona le carte da calare o una carta da scartare."
     }
     func takeDiscard(at index: Int) {
-        guard !drawn, index >= 0, index < discard.count else { return }
+        guard !drawn, !gameOver, index >= 0, index < discard.count else { return }
+        beginTurnIfNeeded()
         let picked = Array(discard[index...]); hand += picked; discard.removeSubrange(index...); drawn = true
-        message = "La prima carta pescata dal pozzo va giocata in una combinazione."
+        requiredCardID = picked.first?.id
+        message = "La carta scelta dal pozzo deve entrare in una combinazione questo turno."
     }
-    func toggle(_ card: PlayingCard) { if selected.contains(card.id) { selected.remove(card.id) } else { selected.insert(card.id) } }
+    private func beginTurnIfNeeded() {
+        turnStartHand = hand; turnStartStock = stock; turnStartDiscard = discard
+        turnStartMelds = melds; turnStartScore = score
+        turnStartRequiredCardID = requiredCardID
+    }
+    func toggle(_ card: PlayingCard) {
+        guard !gameOver else { return }
+        if selected.contains(card.id) { selected.remove(card.id) } else { selected.insert(card.id) }
+    }
+    func chooseMeld(_ id: UUID) {
+        guard melds.first(where: { $0.id == id })?.owner == "Tu" else { return }
+        targetMeldID = targetMeldID == id ? nil : id
+    }
     func layDown() {
+        guard !gameOver else { return }
         let cards = hand.filter { selected.contains($0.id) }
-        guard cards.count >= 3, Self.isMeld(cards) else { message = "Servono almeno 3 carte valide: scala dello stesso seme o tris/poker."; return }
-        melds.append(Meld(cards: cards, owner: "Tu")); score += cards.reduce(0) { $0 + $1.points }; hand.removeAll { selected.contains($0.id) }; selected.removeAll(); message = "Combinazione calata. Ora puoi scartare o continuare."
+        guard targetMeldID == nil ? (cards.count >= 3 && Self.isMeld(cards)) : !cards.isEmpty else {
+            message = targetMeldID == nil ? "Servono almeno 3 carte valide: scala dello stesso seme o tris/poker." : "Seleziona le carte da aggiungere alla combinazione."; return
+        }
+        if let requiredCardID, !cards.contains(where: { $0.id == requiredCardID }) {
+            message = "La carta presa dal pozzo deve essere inclusa nella combinazione."; return
+        }
+        if let targetMeldID, let index = melds.firstIndex(where: { $0.id == targetMeldID && $0.owner == "Tu" }) {
+            let oldCards = melds[index].cards
+            let combined = oldCards + cards
+            guard Self.isMeld(combined) else { message = "Queste carte non possono essere aggiunte a quella combinazione."; return }
+            let alreadyDoubled = isDoubled(oldCards)
+            melds[index].cards = combined
+            score += cards.reduce(0) { $0 + $1.points } * (alreadyDoubled ? 2 : 1)
+            if !alreadyDoubled && isDoubled(combined) { score += combined.reduce(0) { $0 + $1.points } }
+            message = "Carte aggiunte alla combinazione."
+        } else {
+            melds.append(Meld(cards: cards, owner: "Tu")); score += meldPoints(cards)
+            message = "Combinazione calata. Ora puoi scartare o continuare."
+        }
+        hand.removeAll { selected.contains($0.id) }; selected.removeAll(); targetMeldID = nil
+        if cards.contains(where: { $0.id == requiredCardID }) { requiredCardID = nil }
+        if hand.isEmpty { score += 100; finishRound(playerClosed: true) }
     }
     func discardSelected() {
         guard drawn, selected.count == 1, let card = hand.first(where: { selected.contains($0.id) }) else { message = "Seleziona una carta da scartare."; return }
+        if requiredCardID != nil { message = "Prima devi calare una combinazione con la carta presa dal pozzo."; return }
         hand.removeAll { $0.id == card.id }; discard.append(card); selected.removeAll(); drawn = false
-        if hand.isEmpty { score += 100; message = "Hai chiuso la smazzata! Bonus chiusura: 100 punti." }
-        else { message = "Il computer sta giocando…"; computerTurn() }
+        if hand.isEmpty { score += 100; finishRound(playerClosed: true) }
+        else { computerTurn() }
     }
     func undoTurn() {
         guard drawn else { message = "Puoi annullare prima di terminare il turno."; return }
-        if let card = hand.last { hand.removeLast(); stock.append(card) }; selected.removeAll(); drawn = false; message = "Turno annullato. Pesca di nuovo."
+        hand = turnStartHand; stock = turnStartStock; discard = turnStartDiscard
+        melds = turnStartMelds; score = turnStartScore
+        requiredCardID = turnStartRequiredCardID; targetMeldID = nil; selected.removeAll(); drawn = false; message = "Turno annullato. Pesca di nuovo."
     }
     private func computerTurn() {
-        guard let card = stock.popLast() else { message = "Mazzo esaurito."; return }
-        if !stock.isEmpty { discard.append(stock.removeLast()) }; cpuScore += card.points / 2
+        guard !gameOver else { return }
+        if stock.isEmpty { finishRound(playerClosed: false); return }
+        computerHand.append(stock.removeLast())
+        if let candidate = Self.bestMeld(in: computerHand) {
+            melds.append(Meld(cards: candidate, owner: "Computer"))
+            cpuScore += meldPoints(candidate)
+            let ids = Set(candidate.map(\.id)); computerHand.removeAll { ids.contains($0.id) }
+        }
+        if let toss = computerHand.min(by: { $0.points < $1.points }) {
+            computerHand.removeAll { $0.id == toss.id }; discard.append(toss)
+        }
+        if computerHand.isEmpty { cpuScore += 100; finishRound(playerClosed: false); return }
+        if stock.isEmpty { finishRound(playerClosed: false); return }
         round += 1; message = "È il tuo turno. Pesca dal mazzo o dal pozzo."
+    }
+    private func finishRound(playerClosed: Bool) {
+        score -= hand.reduce(0) { $0 + $1.points }
+        cpuScore -= computerHand.reduce(0) { $0 + $1.points }
+        gameOver = true; drawn = false; selected.removeAll()
+        if score >= 1000 || cpuScore >= 1000 {
+            message = score > cpuScore ? "Hai vinto la partita!" : (score == cpuScore ? "La partita è pari." : "Il computer vince la partita.")
+        } else {
+            message = playerClosed ? "Hai chiuso la smazzata! Bonus +100." : "Smazzata terminata."
+        }
+    }
+    private static func bestMeld(in cards: [PlayingCard]) -> [PlayingCard]? {
+        let natural = cards.filter { !$0.joker }
+        var candidates: [[PlayingCard]] = []
+        for rank in Set(natural.map(\.rank)) {
+            let group = Suit.allCases.compactMap { suit in natural.first { $0.rank == rank && $0.suit == suit } }
+            if group.count >= 3 { candidates.append(Array(group.prefix(4))) }
+        }
+        for suit in Suit.allCases {
+            let group = natural.filter { $0.suit == suit }.sorted { $0.rank < $1.rank }
+            var run: [PlayingCard] = []
+            for card in group {
+                if let last = run.last, card.rank != last.rank + 1 {
+                    if run.count >= 3 { candidates.append(run) }; run = []
+                }
+                run.append(card)
+            }
+            if run.count >= 3 { candidates.append(run) }
+        }
+        return candidates.max { a, b in a.reduce(0) { $0 + $1.points } < b.reduce(0) { $0 + $1.points } }
     }
     static func isMeld(_ cards: [PlayingCard]) -> Bool {
         let naturals = cards.filter { !$0.joker }
         guard cards.count >= 3, cards.filter(\.joker).count <= 1, naturals.count >= 2 else { return false }
         if Set(naturals.map(\.rank)).count == 1, Set(naturals.map(\.suit)).count == naturals.count { return true }
         guard Set(naturals.map(\.suit)).count == 1 else { return false }
-        let ranks = naturals.map(\.rank).sorted()
+        var ranks = naturals.map(\.rank)
+        if ranks.contains(1), ranks.contains(where: { $0 >= 11 }) { ranks = ranks.map { $0 == 1 ? 14 : $0 } }
+        ranks.sort()
         let gaps = zip(ranks, ranks.dropFirst()).reduce(0) { $0 + max(0, $1.1 - $1.0 - 1) }
         return ranks.count == Set(ranks).count && gaps <= cards.filter(\.joker).count && (ranks.last! - ranks.first! <= 12)
+    }
+    private func meldPoints(_ cards: [PlayingCard]) -> Int {
+        let value = cards.reduce(0) { $0 + $1.points }
+        return isDoubled(cards) ? value * 2 : value
+    }
+    private func isDoubled(_ cards: [PlayingCard]) -> Bool {
+        let naturalPoker = cards.count == 4 && cards.allSatisfy { !$0.joker } && Set(cards.map(\.rank)).count == 1
+        let cleanLongRun = cards.count >= 7 && cards.allSatisfy { !$0.joker }
+        return naturalPoker || cleanLongRun
     }
 }
 
@@ -140,6 +246,9 @@ struct ContentView: View {
                 Text(game.message).font(.system(size: 13, weight: .medium, design: .rounded)).multilineTextAlignment(.center).foregroundStyle(Ink.paper).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity).background(Ink.feltLight.opacity(0.8), in: Capsule()).padding(.horizontal, 18)
                 handView(width: geo.size.width).padding(.top, 7)
                 actions.padding(.horizontal, 16).padding(.top, 7).padding(.bottom, 8)
+                if game.gameOver {
+                    Button { game.newGame() } label: { Label("Nuova partita", systemImage: "arrow.clockwise").font(.system(size: 15, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 12).background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt) }.padding(.horizontal, 18).padding(.bottom, 8)
+                }
                 footer
             }
         }
@@ -156,7 +265,7 @@ struct ContentView: View {
     private var opponent: some View {
         HStack {
             Text("JD").font(.system(size: 13, weight: .bold, design: .serif)).foregroundStyle(Ink.felt).frame(width: 31, height: 31).background(Ink.paper, in: Circle())
-            VStack(alignment: .leading, spacing: 2) { Text("Computer").font(.system(size: 14, weight: .semibold, design: .serif)).foregroundStyle(Ink.paper); Text("\(13 + game.melds.filter { $0.owner == "Computer" }.count) carte").font(.system(size: 11, design: .rounded)).foregroundStyle(Ink.muted) }
+            VStack(alignment: .leading, spacing: 2) { Text("Computer").font(.system(size: 14, weight: .semibold, design: .serif)).foregroundStyle(Ink.paper); Text("\(game.computerHand.count) carte").font(.system(size: 11, design: .rounded)).foregroundStyle(Ink.muted) }
             Spacer(); Text("SMAZZATA  \(String(format: "%02d", game.round))").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1).foregroundStyle(Ink.muted)
         }.padding(.horizontal, 22)
     }
@@ -165,13 +274,13 @@ struct ContentView: View {
             HStack(spacing: 18) {
                 Button { game.drawStock() } label: {
                     VStack(spacing: 5) { CardBack().frame(width: 50, height: 70); Text("MAZZO  \(game.stock.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
-                }.disabled(game.drawn)
+                }.disabled(game.drawn || game.gameOver || game.stock.isEmpty)
                 Button { if !game.discard.isEmpty { game.takeDiscard(at: max(0, game.discard.count - 1)) } } label: {
                     VStack(spacing: 5) { ZStack { if game.discard.count > 1 { CardFace(card: game.discard[game.discard.count - 2], compact: true).rotationEffect(.degrees(-7)).offset(x: -5) }; if let c = game.discard.last { CardFace(card: c, compact: true) } else { RoundedRectangle(cornerRadius: 7).fill(Ink.paper.opacity(0.1)).frame(width: 50, height: 70) } }.frame(width: 58, height: 70); Text("POZZO  \(game.discard.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
                 }.disabled(game.drawn || game.discard.isEmpty)
             }
             if !game.melds.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 9) { ForEach(game.melds) { meld in VStack(alignment: .leading, spacing: 3) { Text(meld.owner.uppercased()).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted); HStack(spacing: -7) { ForEach(meld.cards) { CardFace(card: $0, compact: true) } } } } }.padding(.horizontal, 12) }
+                ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 9) { ForEach(game.melds) { meld in VStack(alignment: .leading, spacing: 3) { Text(meld.owner.uppercased()).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted); HStack(spacing: -7) { ForEach(meld.cards) { CardFace(card: $0, compact: true) } } }.padding(3).background(game.targetMeldID == meld.id ? Ink.gold.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 8)).onTapGesture { game.chooseMeld(meld.id) } } }.padding(.horizontal, 12) }
             } else {
                 VStack(spacing: 3) { Image(systemName: "suit.club.fill").font(.system(size: 19)).foregroundStyle(Ink.gold.opacity(0.8)); Text("IL TAVOLO ASPETTA LE TUE CARTE").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1).foregroundStyle(Ink.muted) }.padding(.top, 4)
             }
@@ -198,8 +307,8 @@ struct ContentView: View {
     }
     private var actions: some View {
         HStack(spacing: 9) {
-            Button { game.layDown() } label: { Label("Cala", systemImage: "rectangle.stack.fill").font(.system(size: 14, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 13).background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt) }
-            Button { game.discardSelected() } label: { Label("Scarta", systemImage: "arrow.up.right").font(.system(size: 14, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 13).overlay(Capsule().stroke(Ink.paper.opacity(0.7), lineWidth: 1.2)).foregroundStyle(Ink.paper) }
+            Button { game.layDown() } label: { Label(game.targetMeldID == nil ? "Cala" : "Attacca", systemImage: "rectangle.stack.fill").font(.system(size: 14, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 13).background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt) }.disabled(game.gameOver || !game.drawn)
+            Button { game.discardSelected() } label: { Label("Scarta", systemImage: "arrow.up.right").font(.system(size: 14, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 13).overlay(Capsule().stroke(Ink.paper.opacity(0.7), lineWidth: 1.2)).foregroundStyle(Ink.paper) }.disabled(game.gameOver || !game.drawn)
         }
     }
     private var footer: some View {
@@ -230,7 +339,7 @@ private struct CardFace: View {
     var selected = false
     var card: PlayingCard? = nil
     var body: some View {
-        let value = card?.joker == true ? "★" : (text ?? card?.label ?? "A")
+        let value = card?.joker == true ? "★" : (text.map { String($0.dropLast()) } ?? card?.label ?? "A")
         let suit = card?.suit.rawValue ?? (text.map { String($0.suffix(1)) } ?? "♠")
         let isRed = card?.suit.red ?? red
         ZStack(alignment: .topLeading) {
