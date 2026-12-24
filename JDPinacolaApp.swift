@@ -94,7 +94,10 @@ private final class Game: ObservableObject {
     @Published var lastComputerMelds: [[PlayingCard]] = []
     @Published var lastComputerDiscard: PlayingCard?
 
-    init() { restoreSavedGame() }
+    init() {
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-game") { newGame() }
+        else { restoreSavedGame() }
+    }
     func newGame() {
         score = 0; cpuScore = 0; round = 1
         dealRound()
@@ -399,6 +402,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             Ink.felt.ignoresSafeArea()
+            RadialGradient(colors: [Ink.feltLight.opacity(0.62), Ink.felt.opacity(0.08), Ink.felt], center: .center, startRadius: 20, endRadius: 520).ignoresSafeArea()
             if game.started { table } else { home }
         }
         .preferredColorScheme(.dark)
@@ -424,19 +428,41 @@ struct ContentView: View {
         GeometryReader { geo in
             VStack(spacing: 0) {
                 header.padding(.horizontal, 15).padding(.top, 5)
-                opponent.padding(.top, 12)
-                computerMove.padding(.top, 8)
-                tableCenter.frame(height: min(geo.size.height * 0.30, 238)).frame(maxHeight: .infinity, alignment: .top)
-                Text(game.message).font(.system(size: 13, weight: .medium, design: .rounded)).multilineTextAlignment(.center).foregroundStyle(Ink.paper).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity).background(Ink.feltLight.opacity(0.8), in: Capsule()).padding(.horizontal, 18)
+                opponent.padding(.top, 10)
+                computerMove.padding(.top, 7)
+                tableCenter
+                    .frame(maxHeight: .infinity, alignment: .center)
+                    .padding(.vertical, 8)
+                Text(game.message)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Ink.paper)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .frame(maxWidth: .infinity)
+                    .background(Ink.feltLight.opacity(0.88), in: Capsule())
+                    .overlay(Capsule().stroke(Ink.paper.opacity(0.08), lineWidth: 1))
+                    .padding(.horizontal, 18)
                 if let hint = game.hintText {
-                    Label(hint, systemImage: "lightbulb.fill").font(.system(size: 12, weight: .medium, design: .rounded)).multilineTextAlignment(.leading).foregroundStyle(Ink.felt).padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading).background(Ink.gold, in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 18).padding(.top, 5)
+                    Label(hint, systemImage: "lightbulb.fill")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .multilineTextAlignment(.leading)
+                        .foregroundStyle(Ink.felt)
+                        .padding(.horizontal, 13).padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Ink.gold, in: RoundedRectangle(cornerRadius: 14))
+                        .padding(.horizontal, 18).padding(.top, 6)
                 }
-                handView(width: geo.size.width).padding(.top, 7)
-                actions.padding(.horizontal, 16).padding(.top, 7).padding(.bottom, 8)
+                handView(width: geo.size.width).padding(.top, 8)
+                actions.padding(.horizontal, 16).padding(.top, 7).padding(.bottom, 7)
                 if game.roundEnded {
-                    Button { game.gameOver ? game.newGame() : game.nextRound() } label: { Label(game.gameOver ? "Nuova partita" : "Prossima smazzata", systemImage: "arrow.clockwise").font(.system(size: 15, weight: .bold, design: .serif)).frame(maxWidth: .infinity).padding(.vertical, 12).background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt) }.padding(.horizontal, 18).padding(.bottom, 8)
+                    Button { game.gameOver ? game.newGame() : game.nextRound() } label: {
+                        Label(game.gameOver ? "Nuova partita" : "Prossima smazzata", systemImage: "arrow.clockwise")
+                            .font(.system(size: 15, weight: .bold, design: .serif))
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .background(Ink.gold, in: Capsule()).foregroundStyle(Ink.felt)
+                    }.padding(.horizontal, 18).padding(.bottom, 7)
                 }
-                footer
+                footer.padding(.top, 2)
             }
         }
     }
@@ -478,16 +504,16 @@ struct ContentView: View {
     }
     private var tableCenter: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 18) {
+            HStack(alignment: .top, spacing: 26) {
                 Button { game.drawStock() } label: {
-                    VStack(spacing: 5) { CardBack().frame(width: 50, height: 70); Text("MAZZO  \(game.stock.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
+                    VStack(spacing: 6) { CardBack().frame(width: 56, height: 80); Text("MAZZO  \(game.stock.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
                 }.disabled(game.drawn || game.gameOver || game.roundEnded || game.stock.isEmpty)
                 Button { if !game.discard.isEmpty { game.takeDiscard(at: max(0, game.discard.count - 1)) } } label: {
-                    VStack(spacing: 5) { ZStack { if game.discard.count > 1 { CardFace(compact: true, card: game.discard[game.discard.count - 2]).rotationEffect(.degrees(-7)).offset(x: -5) }; if let c = game.discard.last { CardFace(compact: true, card: c) } else { RoundedRectangle(cornerRadius: 7).fill(Ink.paper.opacity(0.1)).frame(width: 50, height: 70) } }.frame(width: 58, height: 70); Text("POZZO  \(game.discard.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
+                    VStack(spacing: 5) { ZStack { if game.discard.count > 1 { CardFace(compact: true, card: game.discard[game.discard.count - 2]).rotationEffect(.degrees(-7)).offset(x: -5) }; if let c = game.discard.last { CardFace(compact: true, card: c) } else { RoundedRectangle(cornerRadius: 7).fill(Ink.paper.opacity(0.1)).frame(width: 50, height: 70) } }.frame(width: 64, height: 80); Text("POZZO  \(game.discard.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
                 }.disabled(game.drawn || game.gameOver || game.roundEnded || game.discard.isEmpty)
             }
             if !game.melds.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 9) { ForEach(game.melds) { meld in VStack(alignment: .leading, spacing: 3) { Text(meld.owner.uppercased()).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted); HStack(spacing: -7) { ForEach(meld.cards) { CardFace(compact: true, card: $0) } } }.padding(3).background(game.targetMeldID == meld.id ? Ink.gold.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 8)).onTapGesture { game.chooseMeld(meld.id) } } }.padding(.horizontal, 12) }
+                ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 9) { ForEach(game.melds) { meld in VStack(alignment: .leading, spacing: 3) { Text(meld.owner.uppercased()).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted); HStack(spacing: -7) { ForEach(meld.cards) { CardFace(compact: true, card: $0, cardWidth: 42, cardHeight: 60) } } }.padding(6).background(game.targetMeldID == meld.id ? Ink.gold.opacity(0.16) : Ink.paper.opacity(0.055), in: RoundedRectangle(cornerRadius: 9)).onTapGesture { game.chooseMeld(meld.id) } } }.padding(.horizontal, 12) }
             } else {
                 VStack(spacing: 3) { Image(systemName: "suit.club.fill").font(.system(size: 19)).foregroundStyle(Ink.gold.opacity(0.8)); Text("IL TAVOLO ASPETTA LE TUE CARTE").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1).foregroundStyle(Ink.muted) }.padding(.top, 4)
             }
@@ -498,8 +524,8 @@ struct ContentView: View {
             HStack { Text("TU").font(.system(size: 10, weight: .bold, design: .rounded)).tracking(1.2); Spacer(); Text("\(game.hand.count) carte").font(.system(size: 10, weight: .medium, design: .rounded)); Button("Ordina") { game.hand.sort { $0.suit.rawValue < $1.suit.rawValue } }.font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Ink.gold) }.foregroundStyle(Ink.muted).padding(.horizontal, 17)
             GeometryReader { g in
                 let count = max(game.hand.count, 1)
-                let cardW = min(43.0, max(27.0, (g.size.width - 24) / CGFloat(count)))
-                let step = count > 1 ? min(cardW * 0.68, (g.size.width - cardW - 14) / CGFloat(count - 1)) : 0
+                let cardW: CGFloat = min(43, max(36, g.size.width < 360 ? 39 : 43))
+                let step = count > 1 ? min(cardW * 0.72, max(18, (g.size.width - cardW - 14) / CGFloat(count - 1))) : 0
                 ZStack(alignment: .leading) {
                     ForEach(Array(game.hand.enumerated()), id: \.element.id) { idx, card in
                         CardFace(compact: true, selected: game.selected.contains(card.id), card: card, cardWidth: cardW, cardHeight: cardW * 1.43)
@@ -508,7 +534,7 @@ struct ContentView: View {
                             .onTapGesture { game.toggle(card) }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(height: 75).padding(.horizontal, 7)
+            }.frame(height: 68).padding(.horizontal, 7)
         }
     }
     private var actions: some View {
@@ -554,8 +580,9 @@ private struct CardFace: View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
             ZStack {
-                RoundedRectangle(cornerRadius: w * 0.14).fill(Ink.paper)
-                RoundedRectangle(cornerRadius: w * 0.12).stroke(Ink.felt.opacity(0.18), lineWidth: 0.7).padding(w * 0.055)
+                RoundedRectangle(cornerRadius: w * 0.14).fill(LinearGradient(colors: [Color(red: 0.985, green: 0.977, blue: 0.948), Ink.paper], startPoint: .topLeading, endPoint: .bottomTrailing))
+                RoundedRectangle(cornerRadius: w * 0.12).stroke(Ink.felt.opacity(0.22), lineWidth: 0.8).padding(w * 0.055)
+                RoundedRectangle(cornerRadius: w * 0.105).stroke(Ink.gold.opacity(0.22), lineWidth: 0.55).padding(w * 0.105)
                 if card?.joker == true {
                     VStack(spacing: 0) {
                         Text("JD").font(.system(size: w * 0.25, weight: .black, design: .serif)).tracking(1)
@@ -569,12 +596,18 @@ private struct CardFace: View {
                         VStack(spacing: -h * 0.025) {
                             if ["J", "Q", "K"].contains(value) {
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: w * 0.12).fill(tone.opacity(0.07)).padding(w * 0.17)
-                                    VStack(spacing: -h * 0.035) {
-                                        Text(suit).font(.system(size: w * 0.22, weight: .semibold, design: .serif))
-                                        Text(value == "J" ? "♞" : value == "Q" ? "♕" : "♔")
-                                            .font(.system(size: w * (compact ? 0.59 : 0.65), weight: .regular, design: .serif))
-                                        Text(suit).font(.system(size: w * 0.22, weight: .semibold, design: .serif)).rotationEffect(.degrees(180))
+                                    RoundedRectangle(cornerRadius: w * 0.12).fill(tone.opacity(0.055)).padding(w * 0.16)
+                                    RoundedRectangle(cornerRadius: w * 0.12).stroke(tone.opacity(0.24), lineWidth: 0.8).padding(w * 0.20)
+                                    VStack(spacing: 0) {
+                                        Text("✦").font(.system(size: w * 0.14, weight: .medium, design: .serif))
+                                        Text(suit).font(.system(size: w * 0.39, weight: .regular, design: .serif))
+                                        HStack(spacing: 4) {
+                                            Rectangle().fill(tone.opacity(0.35)).frame(height: 0.7)
+                                            Text(value).font(.system(size: w * 0.22, weight: .black, design: .serif))
+                                            Rectangle().fill(tone.opacity(0.35)).frame(height: 0.7)
+                                        }.padding(.horizontal, w * 0.24)
+                                        Text(suit).font(.system(size: w * 0.39, weight: .regular, design: .serif)).rotationEffect(.degrees(180))
+                                        Text("✦").font(.system(size: w * 0.14, weight: .medium, design: .serif))
                                     }
                                 }
                             } else if let rank = card?.rank, (2...10).contains(rank) {
@@ -611,7 +644,7 @@ private struct CardFace: View {
             ForEach(Array(rows[rank].enumerated()), id: \.offset) { _, count in
                 HStack(spacing: width * 0.09) {
                     ForEach(0..<count, id: \.self) { _ in
-                        Text(suit).font(.system(size: width * (compact ? 0.17 : 0.19), weight: .bold, design: .serif))
+                        Text(suit).font(.system(size: width * (compact ? 0.21 : 0.19), weight: .bold, design: .serif))
                     }
                 }.frame(maxWidth: .infinity)
             }
