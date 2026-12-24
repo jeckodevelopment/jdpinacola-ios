@@ -1,15 +1,21 @@
 # JD Pinacola for iPhone
 
-SwiftUI foundation for the iPhone version of JD Pinacola, matching the existing JD Scopa visual language: forest green felt, ivory cards, and brass gold accents.
+SwiftUI iPhone prototype for JD Pinacola, using the existing JD Scopa visual language: forest green felt, ivory cards, and brass gold accents.
 
 ## Current scope
 
-- Start screen and rules sheet
-- Portrait game table with hand, stock pile, discard pile, meld area, and action controls
-- Initial card model and meld validation
+- Start screen, rules sheet, and portrait game table
+- Two 52-card decks plus four jokers, dealt as 13 cards to each player
+- Draw from the stock or collect a discard and the cards above it
+- Lay down runs and sets, add cards to your own combinations, then discard
+- Simple computer opponent that draws, lays down available melds, and discards
+- Base meld scoring, natural poker and clean long-run doubling, and closing bonus
+- Local save and resume through iOS UserDefaults, including a turn in progress
 
-This is an early interface and rules foundation. The computer opponent, full scoring and turn flow, save/resume, and rule edge cases still need implementation before the app is ready for play or App Review.
+## Still to refine
+
+The computer opponent uses a simple strategy and does not pick up from the discard pile. Rule edge cases and scoring need a full manual playthrough. The interface also needs device-size review. This prototype is not prepared for App Review.
 
 ## Build
 
-Open `JDPinacola.xcodeproj` in Xcode and build the `JDPinacola` scheme for an iOS 17 or later device.
+Open `JDPinacola.xcodeproj` in Xcode and build the `JDPinacola` scheme for an iOS 17 or later device. GitHub Actions runs the unsigned iOS build for pushes to `main` and pull requests.
