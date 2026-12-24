@@ -570,6 +570,8 @@ private struct CardFace: View {
                                 Text(value == "J" ? "♞" : value == "Q" ? "♕" : "♔")
                                     .font(.system(size: w * (compact ? 0.73 : 0.77), weight: .regular, design: .serif))
                                 Text(suit).font(.system(size: w * 0.24, weight: .bold))
+                            } else if let rank = card?.rank, (2...10).contains(rank) {
+                                pipGrid(rank: rank, suit: suit, width: w)
                             } else if value == "A" {
                                 Text(suit).font(.system(size: w * 0.76, weight: .bold, design: .serif))
                             } else {
@@ -592,6 +594,21 @@ private struct CardFace: View {
             Text(value).font(.system(size: width * 0.24, weight: .heavy, design: .serif))
             Text(suit).font(.system(size: width * 0.20, weight: .bold, design: .serif))
         }.foregroundStyle(tone)
+    }
+    private func pipGrid(rank: Int, suit: String, width: CGFloat) -> some View {
+        let rows: [[Int]] = [
+            [], [], [1], [1, 1], [2, 2], [2, 1, 2], [2, 2, 2],
+            [2, 1, 2, 2], [2, 2, 2, 2], [2, 2, 1, 2, 2], [2, 2, 2, 2, 2]
+        ]
+        return VStack(spacing: width * 0.005) {
+            ForEach(Array(rows[rank].enumerated()), id: \.offset) { _, count in
+                HStack(spacing: width * 0.09) {
+                    ForEach(0..<count, id: \.self) { _ in
+                        Text(suit).font(.system(size: width * (compact ? 0.17 : 0.19), weight: .bold, design: .serif))
+                    }
+                }.frame(maxWidth: .infinity)
+            }
+        }.foregroundStyle(card?.suit.red == true || red ? Ink.red : Ink.felt)
     }
 }
 
