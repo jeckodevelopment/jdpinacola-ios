@@ -8,13 +8,14 @@ SwiftUI iPhone prototype for JD Pinacola, using the existing JD Scopa visual lan
 - Two 52-card decks plus four jokers, dealt as 13 cards to each player
 - Draw from the stock or collect a discard and the cards above it
 - Lay down runs and sets, add cards to your own combinations, then discard
-- Simple computer opponent that draws, lays down available melds, and discards
+- Simple computer opponent that evaluates discard pickups, lays down available melds, and discards
 - Base meld scoring, natural poker and clean long-run doubling, and closing bonus
+- Multiple hands with cumulative scores toward 1000 points
 - Local save and resume through iOS UserDefaults, including a turn in progress
 
 ## Still to refine
 
-The computer opponent uses a simple strategy and does not pick up from the discard pile. Rule edge cases and scoring need a full manual playthrough. The interface also needs device-size review. This prototype is not prepared for App Review.
+The computer opponent uses a simple strategy and does not attach cards to existing melds. Rule edge cases and scoring need a full manual playthrough. The interface also needs device-size review. This prototype is not prepared for App Review.
 
 ## Build
 
