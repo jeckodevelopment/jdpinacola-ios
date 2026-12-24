@@ -20,7 +20,7 @@ private enum Suit: String, CaseIterable, Codable {
     var red: Bool { self == .hearts || self == .diamonds }
 }
 
-private struct PlayingCard: Identifiable, Hashable {
+private struct PlayingCard: Identifiable, Hashable, Codable {
     let id: UUID
     let rank: Int
     let suit: Suit
@@ -36,10 +36,31 @@ private struct PlayingCard: Identifiable, Hashable {
     var points: Int { joker ? 30 : (rank == 1 ? 15 : (rank <= 5 ? 5 : 10)) }
 }
 
-private struct Meld: Identifiable {
-    let id = UUID()
+private struct Meld: Identifiable, Codable {
+    let id: UUID
     var cards: [PlayingCard]
     var owner: String
+    init(id: UUID = UUID(), cards: [PlayingCard], owner: String) { self.id = id; self.cards = cards; self.owner = owner }
+}
+
+private struct GameSave: Codable {
+    var hand: [PlayingCard]
+    var computerHand: [PlayingCard]
+    var melds: [Meld]
+    var discard: [PlayingCard]
+    var stock: [PlayingCard]
+    var score: Int
+    var cpuScore: Int
+    var round: Int
+    var gameOver: Bool
+    var drawn: Bool
+    var requiredCardID: UUID?
+    var turnStartHand: [PlayingCard]
+    var turnStartStock: [PlayingCard]
+    var turnStartDiscard: [PlayingCard]
+    var turnStartMelds: [Meld]
+    var turnStartScore: Int
+    var turnStartRequiredCardID: UUID?
 }
 
 @MainActor
@@ -66,7 +87,7 @@ private final class Game: ObservableObject {
     @Published var requiredCardID: UUID?
     @Published var targetMeldID: UUID?
 
-    init() {}
+    init() { restoreSavedGame() }
     func newGame() {
         var deck = (0..<2).flatMap { copy in Suit.allCases.flatMap { suit in (1...13).map { PlayingCard(rank: $0, suit: suit, copy: copy) } } }
         deck += (0..<4).map { PlayingCard(rank: 0, copy: $0, joker: true) }
@@ -76,19 +97,20 @@ private final class Game: ObservableObject {
         melds = []; selected = []; drawn = false; score = 0; cpuScore = 0; round = 1
         gameOver = false; requiredCardID = nil; targetMeldID = nil
         message = "Pesca dal mazzo o scegli una carta del pozzo."; started = true
+        saveGame()
     }
     func drawStock() {
         guard !drawn, !gameOver, !stock.isEmpty else { return }
         beginTurnIfNeeded()
         guard let card = stock.popLast() else { return }
-        hand.append(card); drawn = true; message = "Seleziona le carte da calare o una carta da scartare."
+        hand.append(card); drawn = true; message = "Seleziona le carte da calare o una carta da scartare."; saveGame()
     }
     func takeDiscard(at index: Int) {
         guard !drawn, !gameOver, index >= 0, index < discard.count else { return }
         beginTurnIfNeeded()
         let picked = Array(discard[index...]); hand += picked; discard.removeSubrange(index...); drawn = true
         requiredCardID = picked.first?.id
-        message = "La carta scelta dal pozzo deve entrare in una combinazione questo turno."
+        message = "La carta scelta dal pozzo deve entrare in una combinazione questo turno."; saveGame()
     }
     private func beginTurnIfNeeded() {
         turnStartHand = hand; turnStartStock = stock; turnStartDiscard = discard
@@ -128,6 +150,7 @@ private final class Game: ObservableObject {
         hand.removeAll { selected.contains($0.id) }; selected.removeAll(); targetMeldID = nil
         if cards.contains(where: { $0.id == requiredCardID }) { requiredCardID = nil }
         if hand.isEmpty { score += 100; finishRound(playerClosed: true) }
+        else { saveGame() }
     }
     func discardSelected() {
         guard drawn, selected.count == 1, let card = hand.first(where: { selected.contains($0.id) }) else { message = "Seleziona una carta da scartare."; return }
@@ -140,7 +163,7 @@ private final class Game: ObservableObject {
         guard drawn else { message = "Puoi annullare prima di terminare il turno."; return }
         hand = turnStartHand; stock = turnStartStock; discard = turnStartDiscard
         melds = turnStartMelds; score = turnStartScore
-        requiredCardID = turnStartRequiredCardID; targetMeldID = nil; selected.removeAll(); drawn = false; message = "Turno annullato. Pesca di nuovo."
+        requiredCardID = turnStartRequiredCardID; targetMeldID = nil; selected.removeAll(); drawn = false; message = "Turno annullato. Pesca di nuovo."; saveGame()
     }
     private func computerTurn() {
         guard !gameOver else { return }
@@ -156,7 +179,7 @@ private final class Game: ObservableObject {
         }
         if computerHand.isEmpty { cpuScore += 100; finishRound(playerClosed: false); return }
         if stock.isEmpty { finishRound(playerClosed: false); return }
-        round += 1; message = "È il tuo turno. Pesca dal mazzo o dal pozzo."
+        round += 1; message = "È il tuo turno. Pesca dal mazzo o dal pozzo."; saveGame()
     }
     private func finishRound(playerClosed: Bool) {
         score -= hand.reduce(0) { $0 + $1.points }
@@ -167,6 +190,7 @@ private final class Game: ObservableObject {
         } else {
             message = playerClosed ? "Hai chiuso la smazzata! Bonus +100." : "Smazzata terminata."
         }
+        saveGame()
     }
     private static func bestMeld(in cards: [PlayingCard]) -> [PlayingCard]? {
         let natural = cards.filter { !$0.joker }
@@ -207,6 +231,29 @@ private final class Game: ObservableObject {
         let naturalPoker = cards.count == 4 && cards.allSatisfy { !$0.joker } && Set(cards.map(\.rank)).count == 1
         let cleanLongRun = cards.count >= 7 && cards.allSatisfy { !$0.joker }
         return naturalPoker || cleanLongRun
+    }
+    private func saveGame() {
+        let state = GameSave(hand: hand, computerHand: computerHand, melds: melds, discard: discard, stock: stock,
+                             score: score, cpuScore: cpuScore, round: round, gameOver: gameOver, drawn: drawn,
+                             requiredCardID: requiredCardID, turnStartHand: turnStartHand, turnStartStock: turnStartStock,
+                             turnStartDiscard: turnStartDiscard, turnStartMelds: turnStartMelds,
+                             turnStartScore: turnStartScore, turnStartRequiredCardID: turnStartRequiredCardID)
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        UserDefaults.standard.set(data, forKey: "jd-pinacola-game-v1")
+    }
+    private func restoreSavedGame() {
+        guard let data = UserDefaults.standard.data(forKey: "jd-pinacola-game-v1"),
+              let state = try? JSONDecoder().decode(GameSave.self, from: data),
+              state.hand.count <= 20, state.computerHand.count <= 20, state.stock.count <= 108 else { return }
+        hand = state.hand; computerHand = state.computerHand; melds = state.melds
+        discard = state.discard; stock = state.stock; score = state.score
+        cpuScore = state.cpuScore; round = state.round; gameOver = state.gameOver
+        drawn = state.drawn; selected.removeAll(); requiredCardID = state.requiredCardID; targetMeldID = nil
+        turnStartHand = state.turnStartHand; turnStartStock = state.turnStartStock
+        turnStartDiscard = state.turnStartDiscard; turnStartMelds = state.turnStartMelds
+        turnStartScore = state.turnStartScore; turnStartRequiredCardID = state.turnStartRequiredCardID
+        started = true
+        message = state.gameOver ? "Partita terminata. Puoi iniziarne una nuova." : (state.drawn ? "Turno ripreso. Completa la mossa." : "Partita ripresa. È il tuo turno.")
     }
 }
 
