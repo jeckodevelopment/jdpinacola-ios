@@ -24,7 +24,7 @@ jobs:
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
           xcrun simctl status_bar "$SIMULATOR_ID" override --time "9:41" --batteryState charged --batteryLevel 100
-          xcrun simctl launch "$SIMULATOR_ID" com.jeckodevelopment.pinacola --ui-test-game
+          xcrun simctl launch "$SIMULATOR_ID" com.jeckodevelopment.pinacola --ui-test-turn
           sleep 2
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/JDPinacola-table.png"
       - name: Upload simulator screenshot
