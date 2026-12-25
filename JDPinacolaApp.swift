@@ -98,6 +98,7 @@ private final class Game: ObservableObject {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("--ui-test-turn") {
             Self.runRuleChecks()
+            runAttachmentChecks()
             newGame()
             let initialHandCount = hand.count
             drawStock()
@@ -113,6 +114,41 @@ private final class Game: ObservableObject {
             restoreSavedGame()
         }
     }
+    private func runAttachmentChecks() {
+        let computerRun = (2...6).map { PlayingCard(rank: $0, suit: .hearts) }
+        let seven = PlayingCard(rank: 7, suit: .hearts)
+        let eight = PlayingCard(rank: 8, suit: .hearts)
+        melds = [Meld(cards: computerRun, owner: "Computer")]
+        computerHand = []
+        discard = [seven, eight]
+        cpuScore = Self.meldPoints(computerRun)
+        guard let pickup = bestDiscardPickup(), pickup.index == 0 else {
+            preconditionFailure("Il computer non ha riconosciuto una carta che estende la propria scala")
+        }
+        let taken = Array(discard[pickup.index...])
+        computerHand += taken
+        discard.removeSubrange(pickup.index...)
+        precondition(attachComputerCard(withID: seven.id), "Il computer non ha attaccato la prima carta raccolta")
+        while attachComputerCard() {}
+        precondition(melds[0].cards.count == 7 && cpuScore == 100, "L’attacco del computer non ha aggiornato correttamente il raddoppio")
+
+        let playerRun = (3...5).map { PlayingCard(rank: $0, suit: .clubs) }
+        let playerCard = PlayingCard(rank: 6, suit: .clubs)
+        let spareCard = PlayingCard(rank: 11, suit: .spades)
+        let playerMeld = Meld(cards: playerRun, owner: "Tu")
+        melds = [playerMeld]
+        hand = [playerCard, spareCard]
+        selected = [playerCard.id]
+        targetMeldID = playerMeld.id
+        score = Self.meldPoints(playerRun)
+        drawn = true
+        requiredCardID = nil
+        gameOver = false
+        roundEnded = false
+        layDown()
+        precondition(melds[0].cards.count == 4 && score == 25, "L’attacco del giocatore non ha aggiornato la combinazione e il punteggio")
+    }
+
     func newGame() {
         score = 0; cpuScore = 0; round = 1
         dealRound()
