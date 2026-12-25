@@ -1,0 +1,25 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000001 /* JDPinacolaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* JDPinacolaApp.swift */; };
+		A10000000000000000000002 /* JDPinacolaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JDPinacolaApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000003 /* JDPinacola.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JDPinacola.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000004 /* Sources */ = {isa = PBXGroup; children = (A10000000000000000000002 /* JDPinacolaApp.swift */,); path = .; sourceTree = "<group>"; };
+		A10000000000000000000005 /* Products */ = {isa = PBXGroup; children = (A10000000000000000000003 /* JDPinacola.app */,); name = Products; sourceTree = "<group>"; };
+		A10000000000000000000006 /* Project */ = {isa = PBXGroup; children = (A10000000000000000000004 /* Sources */, A10000000000000000000005 /* Products */,); sourceTree = "<group>"; };
+		A10000000000000000000007 /* JDPinacola */ = {isa = PBXNativeTarget; buildConfigurationList = A1000000000000000000000A /* Build configuration list for PBXNativeTarget "JDPinacola" */; buildPhases = (A10000000000000000000008 /* Sources */, A10000000000000000000009 /* Frameworks */,); buildRules = (); dependencies = (); name = JDPinacola; productName = JDPinacola; productReference = A10000000000000000000003 /* JDPinacola.app */; productType = "com.apple.product-type.application"; };
+		A10000000000000000000008 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* JDPinacolaApp.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000009 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000000A /* Build configuration list for PBXNativeTarget "JDPinacola" */ = {isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000C /* Debug */, A1000000000000000000000D /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A1000000000000000000000B /* Build configuration list for PBXProject "JDPinacola" */ = {isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000E /* Debug */, A1000000000000000000000F /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A1000000000000000000000C /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGNING_ALLOWED = NO; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "JD Pinacola"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.jeckodevelopment.pinacola; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug; };
+		A1000000000000000000000D /* Release */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGNING_ALLOWED = NO; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "JD Pinacola"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.jeckodevelopment.pinacola; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release; };
+		A1000000000000000000000E /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos;}; name = Debug; };
+		A1000000000000000000000F /* Release */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos;}; name = Release; };
+		A10000000000000000000010 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2730; TargetAttributes = {A10000000000000000000007 = {CreatedOnToolsVersion = 27.3;};};}; buildConfigurationList = A1000000000000000000000B /* Build configuration list for PBXProject "JDPinacola" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A10000000000000000000006; productRefGroup = A10000000000000000000005 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000007 /* JDPinacola */,); };
+	};
+	rootObject = A10000000000000000000010 /* Project object */;
+}
