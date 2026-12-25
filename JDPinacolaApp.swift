@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct JDPinacolaApp: App {
@@ -600,19 +601,22 @@ struct ContentView: View {
 
     private var table: some View {
         GeometryReader { geo in
-            let boardHeight = min(220, max(145, geo.size.height * 0.27))
             VStack(spacing: 0) {
                 header.padding(.horizontal, 15).padding(.top, 5)
                 opponent.padding(.top, 9)
-                computerMove.padding(.top, 6)
-                Spacer(minLength: 8)
-                tableCenter.frame(height: boardHeight)
-                Spacer(minLength: 8)
+                computerMove.padding(.horizontal, 18).padding(.top, 3)
+                meldArea
+                    .frame(height: game.melds.isEmpty ? 72 : min(112, max(92, geo.size.height * 0.13)))
+                    .padding(.horizontal, 14).padding(.top, 5)
+                tableCenter
+                    .frame(height: min(112, max(96, geo.size.height * 0.14)))
+                    .padding(.horizontal, 14).padding(.top, 5)
                 Text(game.message)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Ink.paper)
-                    .padding(.horizontal, 13).padding(.vertical, 8)
+                    .lineLimit(2).minimumScaleFactor(0.82)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
                     .frame(maxWidth: .infinity)
                     .background(Ink.feltLight.opacity(0.9), in: Capsule())
                     .overlay(Capsule().stroke(Ink.paper.opacity(0.08), lineWidth: 1))
@@ -628,7 +632,7 @@ struct ContentView: View {
                         .padding(.horizontal, 18).padding(.top, 5)
                 }
                 handView(width: geo.size.width).padding(.top, 6)
-                actions.padding(.horizontal, 16).padding(.top, 5).padding(.bottom, 5)
+                actions.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 4)
                 if game.roundEnded {
                     Button { game.gameOver ? game.newGame() : game.nextRound() } label: {
                         Label(game.gameOver ? "Nuova partita" : "Prossima smazzata", systemImage: "arrow.clockwise")
@@ -654,81 +658,143 @@ struct ContentView: View {
         HStack {
             Text("JD").font(.system(size: 13, weight: .bold, design: .serif)).foregroundStyle(Ink.felt).frame(width: 31, height: 31).background(Ink.paper, in: Circle())
             VStack(alignment: .leading, spacing: 2) { Text("Computer").font(.system(size: 14, weight: .semibold, design: .serif)).foregroundStyle(Ink.paper); Text("\(game.computerHand.count) carte").font(.system(size: 11, design: .rounded)).foregroundStyle(Ink.muted) }
-            Spacer(); Text("SMAZZATA  \(String(format: "%02d", game.round))").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1).foregroundStyle(Ink.muted)
+            HStack(spacing: -10) { ForEach(0..<min(5, game.computerHand.count), id: \.self) { _ in CardBack().frame(width: 27, height: 42) } }
+                .accessibilityLabel("Carte coperte del computer")
+            Spacer(minLength: 3); Text("SMAZZATA  \(String(format: "%02d", game.round))").font(.system(size: 8, weight: .bold, design: .rounded)).tracking(0.7).foregroundStyle(Ink.muted)
         }.padding(.horizontal, 22)
     }
     private var computerMove: some View {
-        Group {
-            if !game.lastComputerDraw.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 5) { Image(systemName: "desktopcomputer"); Text("ULTIMA MOSSA · COMPUTER").tracking(0.9); Spacer(minLength: 0) }
-                        .font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.gold)
-                    Text(game.lastComputerDraw)
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(Ink.paper.opacity(0.88))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    HStack(spacing: 8) {
-                        if game.lastComputerMelds.isEmpty { Text("Nessuna combinazione calata") .font(.system(size: 11, design: .rounded)).foregroundStyle(Ink.paper.opacity(0.8)) }
-                        ForEach(Array(game.lastComputerMelds.enumerated()), id: \.offset) { _, meld in
-                            HStack(spacing: -7) { ForEach(meld) { CardFace(compact: true, card: $0).frame(width: 34, height: 48) } }
-                        }
-                        Spacer(minLength: 0)
-                        if let toss = game.lastComputerDiscard {
-                            VStack(spacing: 1) { CardFace(compact: true, card: toss).frame(width: 34, height: 48); Text("SCARTO").font(.system(size: 7, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
+        HStack(spacing: 6) {
+            Image(systemName: "desktopcomputer")
+            Text("ULTIMA MOSSA")
+                .tracking(0.5)
+            Text(computerMoveSummary)
+                .fontWeight(.medium)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 8, weight: .bold, design: .rounded))
+        .foregroundStyle(Ink.gold)
+        .frame(height: 17, alignment: .leading)
+        .opacity(game.lastComputerDraw.isEmpty ? 0 : 1)
+        .accessibilityHidden(game.lastComputerDraw.isEmpty)
+    }
+    private var computerMoveSummary: String {
+        if !game.lastComputerMelds.isEmpty {
+            let count = game.lastComputerMelds.count
+            return "ha calato \(count) \(count == 1 ? "combinazione" : "combinazioni")"
+        }
+        if let card = game.lastComputerDiscard { return "ha scartato \(card.label) \(card.suit.rawValue)" }
+        return game.lastComputerDraw
+    }
+    private var meldArea: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("COMBINAZIONI SUL TAVOLO")
+                    .font(.system(size: 8, weight: .bold, design: .rounded)).tracking(0.8)
+                Spacer()
+                Text("\(game.melds.count)")
+                    .font(.system(size: 10, weight: .bold, design: .serif))
+            }
+            .foregroundStyle(Ink.muted)
+            if game.melds.isEmpty {
+                Text("Le combinazioni calate appariranno qui.")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(Ink.paper.opacity(0.72))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(game.melds) { meld in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(meld.owner.uppercased())
+                                    .font(.system(size: 7, weight: .bold, design: .rounded))
+                                    .tracking(0.5)
+                                    .foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted)
+                                HStack(spacing: 2) {
+                                    ForEach(meld.cards) { card in
+                                        CardFace(compact: true, card: card, cardWidth: 31, cardHeight: 48.4)
+                                    }
+                                }
+                            }
+                            .padding(5)
+                            .background(game.targetMeldID == meld.id ? Ink.gold.opacity(0.16) : Ink.paper.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+                            .contentShape(RoundedRectangle(cornerRadius: 9))
+                            .onTapGesture { game.chooseMeld(meld.id) }
                         }
                     }
-                }.padding(.horizontal, 12).padding(.vertical, 8).background(Ink.feltLight.opacity(0.68), in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 18)
+                }
             }
         }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(Ink.feltLight.opacity(0.58), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.paper.opacity(0.08), lineWidth: 1))
     }
     private var tableCenter: some View {
-        VStack(spacing: 14) {
-            HStack(alignment: .top, spacing: 26) {
-                Button { game.drawStock() } label: {
-                    VStack(spacing: 6) { CardBack().frame(width: 56, height: 80); Text("MAZZO  \(game.stock.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
-                }.disabled(game.drawn || game.gameOver || game.roundEnded || game.stock.isEmpty)
-                Button { if !game.discard.isEmpty { game.takeDiscard(at: max(0, game.discard.count - 1)) } } label: {
-                    VStack(spacing: 5) { ZStack { if game.discard.count > 1 { CardFace(compact: true, card: game.discard[game.discard.count - 2]).rotationEffect(.degrees(-7)).offset(x: -5) }; if let c = game.discard.last { CardFace(compact: true, card: c) } else { RoundedRectangle(cornerRadius: 7).fill(Ink.paper.opacity(0.1)).frame(width: 50, height: 70) } }.frame(width: 64, height: 80); Text("POZZO  \(game.discard.count)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
-                }.disabled(game.drawn || game.gameOver || game.roundEnded || game.discard.isEmpty)
+        HStack(spacing: 16) {
+            Button { game.drawStock() } label: {
+                VStack(spacing: 3) {
+                    CardBack().frame(width: 42, height: 65.5)
+                    Text("MAZZO · \(game.stock.count)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                }
+            }.disabled(game.drawn || game.gameOver || game.roundEnded || game.stock.isEmpty)
+            Button { if !game.discard.isEmpty { game.takeDiscard(at: max(0, game.discard.count - 1)) } } label: {
+                VStack(spacing: 3) {
+                    ZStack {
+                        if game.discard.count > 1 { CardFace(compact: true, card: game.discard[game.discard.count - 2], cardWidth: 42, cardHeight: 65.5).rotationEffect(.degrees(-7)).offset(x: -4) }
+                        if let c = game.discard.last { CardFace(compact: true, card: c, cardWidth: 42, cardHeight: 65.5) }
+                        else { RoundedRectangle(cornerRadius: 6).fill(Ink.paper.opacity(0.1)).frame(width: 42, height: 65.5) }
+                    }.frame(width: 52, height: 66)
+                    Text("POZZO · \(game.discard.count)").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                }
+            }.disabled(game.drawn || game.gameOver || game.roundEnded || game.discard.isEmpty)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("IL TUO TURNO").font(.system(size: 8, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(Ink.gold)
+                Text(game.drawn ? "Gioca o scarta una carta." : "Pesca dal mazzo o dal pozzo.")
+                    .font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(Ink.paper).fixedSize(horizontal: false, vertical: true)
             }
-            if !game.melds.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 9) { ForEach(game.melds) { meld in VStack(alignment: .leading, spacing: 3) { Text(meld.owner.uppercased()).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted); HStack(spacing: -7) { ForEach(meld.cards) { CardFace(compact: true, card: $0, cardWidth: 42, cardHeight: 60) } } }.padding(6).background(game.targetMeldID == meld.id ? Ink.gold.opacity(0.16) : Ink.paper.opacity(0.055), in: RoundedRectangle(cornerRadius: 9)).onTapGesture { game.chooseMeld(meld.id) } } }.padding(.horizontal, 12) }
-            } else {
-                VStack(spacing: 3) { Image(systemName: "suit.club.fill").font(.system(size: 19)).foregroundStyle(Ink.gold.opacity(0.8)); Text("IL TAVOLO ASPETTA LE TUE CARTE").font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1).foregroundStyle(Ink.muted) }.padding(.top, 4)
-            }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Ink.felt.opacity(0.36), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.paper.opacity(0.07), lineWidth: 1))
     }
     private func handView(width: CGFloat) -> some View {
-        VStack(spacing: 3) {
+        let columns = max(1, (game.hand.count + 1) / 2)
+        let cardW = min(54, max(32, (width - 34 - CGFloat(max(0, columns - 1) * 4)) / CGFloat(columns)))
+        let cardH = cardW * 1.56
+        return VStack(spacing: 5) {
             HStack {
-                Text("TU").tracking(1.2)
+                Text("LA TUA MANO").tracking(1.0)
                 Spacer()
                 Text("\(game.hand.count) carte")
                 Button("Ordina") { game.hand.sort { $0.suit.rawValue < $1.suit.rawValue } }.foregroundStyle(Ink.gold)
             }
-            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .font(.system(size: 9, weight: .semibold, design: .rounded))
             .foregroundStyle(Ink.muted)
             .padding(.horizontal, 17)
-            GeometryReader { g in
-                let count = max(game.hand.count, 1)
-                let cardW: CGFloat = g.size.width < 360 ? 37 : 40
-                let cardH = cardW * 1.42
-                let step = count > 1 ? min(cardW * 0.72, max(17, (g.size.width - cardW - 14) / CGFloat(count - 1))) : 0
-                ZStack(alignment: .leading) {
-                    ForEach(Array(game.hand.enumerated()), id: \.element.id) { idx, card in
-                        CardFace(compact: true, selected: game.selected.contains(card.id), card: card, cardWidth: cardW, cardHeight: cardH)
-                            .offset(x: 7 + CGFloat(idx) * step, y: game.selected.contains(card.id) ? 0 : 5)
-                            .zIndex(game.selected.contains(card.id) ? 2 : Double(idx) / 100)
-                            .onTapGesture { game.toggle(card) }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .clipped()
+            let firstRow = Array(game.hand.prefix(columns))
+            let secondRow = Array(game.hand.dropFirst(columns))
+            HStack(spacing: 4) {
+                ForEach(firstRow) { card in handCard(card, width: cardW, height: cardH) }
             }
-            .frame(height: 64)
-            .padding(.horizontal, 7)
+            .frame(maxWidth: .infinity)
+            if !secondRow.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(secondRow) { card in handCard(card, width: cardW, height: cardH) }
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
+    }
+    private func handCard(_ card: PlayingCard, width: CGFloat, height: CGFloat) -> some View {
+        CardFace(compact: true, selected: game.selected.contains(card.id), card: card, cardWidth: width, cardHeight: height)
+            .offset(y: game.selected.contains(card.id) ? -3 : 0)
+            .zIndex(game.selected.contains(card.id) ? 1 : 0)
+            .contentShape(Rectangle())
+            .onTapGesture { game.toggle(card) }
+            .accessibilityLabel("\(card.label) \(card.suit.rawValue)\(game.selected.contains(card.id) ? ", selezionata" : "")")
     }
     private var actions: some View {
         HStack(spacing: 9) {
@@ -757,6 +823,37 @@ struct ContentView: View {
     }
 }
 
+private enum WebCardArtwork {
+    private static let atlasImage = UIImage(named: "CardArtworkAtlas")
+    private static let cache = NSCache<NSString, UIImage>()
+
+    static func image(for card: PlayingCard) -> UIImage? {
+        if card.joker { return crop(column: 13, row: card.copy % 2) }
+        let row: Int
+        switch card.suit {
+        case .hearts: row = 0
+        case .diamonds: row = 1
+        case .clubs: row = 2
+        case .spades: row = 3
+        }
+        return crop(column: min(12, max(0, card.rank - 1)), row: row)
+    }
+
+    static func back() -> UIImage? { crop(column: 13, row: 2) }
+
+    private static func crop(column: Int, row: Int) -> UIImage? {
+        let key = "\(column)-\(row)" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        guard let source = atlasImage, let atlas = source.cgImage else { return nil }
+        let scale = source.scale
+        let rect = CGRect(x: CGFloat(column * 100) * scale, y: CGFloat(row * 156) * scale, width: 100 * scale, height: 156 * scale)
+        guard let cropped = atlas.cropping(to: rect) else { return nil }
+        let image = UIImage(cgImage: cropped, scale: scale, orientation: .up)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
+
 private struct CardFace: View {
     var text: String? = nil
     var red = false
@@ -766,102 +863,54 @@ private struct CardFace: View {
     var cardWidth: CGFloat? = nil
     var cardHeight: CGFloat? = nil
 
+    private var resolvedCard: PlayingCard? {
+        if let card { return card }
+        guard let text, text.count >= 2 else { return nil }
+        let rankText = String(text.dropLast())
+        let rank = rankText == "A" ? 1 : (rankText == "J" ? 11 : (rankText == "Q" ? 12 : (rankText == "K" ? 13 : (Int(rankText) ?? 1))))
+        guard let suit = Suit(rawValue: String(text.suffix(1))) else { return nil }
+        return PlayingCard(rank: rank, suit: suit)
+    }
+
     var body: some View {
-        let w = cardWidth ?? (compact ? 48 : 82)
-        let h = cardHeight ?? (compact ? 68 : 116)
-        let value = card?.joker == true ? "★" : (text.map { String($0.dropLast()) } ?? card?.label ?? "A")
-        let suit = card?.suit.rawValue ?? (text.map { String($0.suffix(1)) } ?? "♠")
-        let isRed = card?.suit.red ?? red
-        let tone = card?.joker == true ? Ink.gold : (isRed ? Ink.red : Ink.felt)
-
-        ZStack {
-            RoundedRectangle(cornerRadius: w * 0.14)
-                .fill(LinearGradient(colors: [Color(red: 0.99, green: 0.982, blue: 0.956), Ink.paper], startPoint: .topLeading, endPoint: .bottomTrailing))
-            RoundedRectangle(cornerRadius: w * 0.14).stroke(.white.opacity(0.75), lineWidth: 0.8)
-            RoundedRectangle(cornerRadius: w * 0.105).stroke(Ink.felt.opacity(0.22), lineWidth: 0.7).padding(w * 0.055)
-            RoundedRectangle(cornerRadius: w * 0.09).stroke(Ink.gold.opacity(0.27), lineWidth: 0.55).padding(w * 0.105)
-
-            if card?.joker == true {
-                VStack(spacing: 2) {
-                    Text("JD").font(.system(size: w * 0.24, weight: .black, design: .serif)).tracking(1)
-                    Image(systemName: "sparkles").font(.system(size: w * 0.42, weight: .medium))
-                    Text("JOLLY").font(.system(size: w * 0.12, weight: .black, design: .rounded)).tracking(1.1)
-                }.foregroundStyle(Ink.gold)
-            } else {
-                Group {
-                    if ["J", "Q", "K"].contains(value) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: w * 0.11).fill(tone.opacity(0.055))
-                            RoundedRectangle(cornerRadius: w * 0.11).stroke(tone.opacity(0.24), lineWidth: 0.75).padding(2)
-                            VStack(spacing: 0) {
-                                Text("✦").font(.system(size: w * 0.12, weight: .medium, design: .serif))
-                                Text(suit).font(.system(size: w * 0.34, weight: .regular, design: .serif))
-                                HStack(spacing: 3) {
-                                    Rectangle().fill(tone.opacity(0.35)).frame(height: 0.7)
-                                    Text(value).font(.system(size: w * 0.20, weight: .black, design: .serif))
-                                    Rectangle().fill(tone.opacity(0.35)).frame(height: 0.7)
-                                }.padding(.horizontal, 4)
-                                Text(suit).font(.system(size: w * 0.34, weight: .regular, design: .serif)).rotationEffect(.degrees(180))
-                                Text("✦").font(.system(size: w * 0.12, weight: .medium, design: .serif))
-                            }
-                        }.frame(width: w * 0.68, height: h * 0.61).foregroundStyle(tone)
-                    } else if let rank = card?.rank, (2...10).contains(rank) {
-                        pipGrid(rank: rank, suit: suit, width: w, tone: tone)
-                            .frame(width: w * 0.72, height: h * 0.66)
-                    } else {
-                        Text(suit).font(.system(size: w * 0.55, weight: .regular, design: .serif))
-                            .foregroundStyle(tone)
+        let width = cardWidth ?? (compact ? 48 : 82)
+        let height = cardHeight ?? width * 1.56
+        Group {
+            if let resolvedCard, let image = WebCardArtwork.image(for: resolvedCard) {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .overlay {
+                        if selected {
+                            RoundedRectangle(cornerRadius: width * 0.06)
+                                .stroke(Ink.gold, lineWidth: max(1.5, width * 0.045))
+                                .shadow(color: Ink.gold.opacity(0.55), radius: 3)
+                                .padding(0.5)
+                        }
                     }
-                }
-                VStack(spacing: 0) {
-                    HStack(alignment: .top) { corner(value: value, suit: suit, tone: tone, width: w); Spacer(minLength: 0) }
-                    Spacer(minLength: 0)
-                    HStack { Spacer(minLength: 0); corner(value: value, suit: suit, tone: tone, width: w).rotationEffect(.degrees(180)) }
-                }
-                .padding(w * 0.10)
-            }
-
-            if selected {
-                RoundedRectangle(cornerRadius: w * 0.14).stroke(Ink.gold, lineWidth: max(2, w * 0.06))
-                    .shadow(color: Ink.gold.opacity(0.65), radius: 4)
+                    .clipShape(RoundedRectangle(cornerRadius: width * 0.06))
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            } else {
+                RoundedRectangle(cornerRadius: width * 0.06)
+                    .fill(Ink.paper)
+                    .overlay(Text(text ?? card?.label ?? "A♠").font(.system(size: width * 0.22, weight: .bold, design: .serif)).foregroundStyle(red ? Ink.red : Ink.felt))
             }
         }
-        .frame(width: w, height: h)
-        .clipShape(RoundedRectangle(cornerRadius: w * 0.14))
-        .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-    }
-
-    private func corner(value: String, suit: String, tone: Color, width: CGFloat) -> some View {
-        VStack(spacing: -width * 0.025) {
-            Text(value).font(.system(size: width * 0.22, weight: .heavy, design: .serif))
-            Text(suit).font(.system(size: width * 0.18, weight: .bold, design: .serif))
-        }.foregroundStyle(tone)
-    }
-
-    private func pipGrid(rank: Int, suit: String, width: CGFloat, tone: Color) -> some View {
-        let rows: [[Int]] = [
-            [], [], [1], [1, 1], [2, 2], [2, 1, 2], [2, 2, 2],
-            [2, 1, 2, 2], [2, 2, 2, 2], [2, 2, 1, 2, 2], [2, 2, 2, 2, 2]
-        ]
-        return VStack(spacing: 0) {
-            ForEach(Array(rows[rank].enumerated()), id: \.offset) { _, count in
-                HStack(spacing: width * 0.08) {
-                    ForEach(0..<count, id: \.self) { _ in
-                        Text(suit).font(.system(size: width * 0.18, weight: .bold, design: .serif))
-                    }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }.foregroundStyle(tone)
+        .frame(width: width, height: height)
     }
 }
 
 private struct CardBack: View {
     var body: some View {
-        RoundedRectangle(cornerRadius: 8).fill(Ink.feltLight)
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Ink.gold, lineWidth: 1.2).padding(4))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Ink.gold.opacity(0.65), lineWidth: 0.8).padding(8))
-            .overlay { VStack(spacing: 1) { Image(systemName: "suit.spade.fill").font(.system(size: 15)); Text("JD").font(.system(size: 12, weight: .black, design: .serif)) }.foregroundStyle(Ink.gold) }
-            .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+        Group {
+            if let image = WebCardArtwork.back() {
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
+            } else {
+                RoundedRectangle(cornerRadius: 5).fill(Ink.feltLight)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Ink.gold, lineWidth: 1).padding(3))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
-
