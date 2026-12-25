@@ -18,6 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           SIMULATOR_ID=$(xcrun simctl list devices available --json | python3 -c 'import json, sys; data=json.load(sys.stdin); print(next(d["udid"] for devices in data["devices"].values() for d in devices if d["isAvailable"] and d["name"].startswith("iPhone")))')
+          echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
           APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/JDPinacola.app"
           test -d "$APP_PATH"
           xcrun simctl boot "$SIMULATOR_ID"
@@ -27,6 +28,25 @@ jobs:
           xcrun simctl launch "$SIMULATOR_ID" com.jeckodevelopment.pinacola --ui-test-turn
           sleep 2
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/JDPinacola-table.png"
+      - name: Complete an automated full match
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_ID=com.jeckodevelopment.pinacola
+          APP_DATA=$(xcrun simctl get_app_container "$SIMULATOR_ID" "$APP_ID" data)
+          MARKER="$APP_DATA/Documents/jd-pinacola-full-match-passed.txt"
+          rm -f "$MARKER"
+          xcrun simctl terminate "$SIMULATOR_ID" "$APP_ID" || true
+          xcrun simctl launch "$SIMULATOR_ID" "$APP_ID" --ui-test-full-match
+          for attempt in $(seq 1 180); do
+            if test -s "$MARKER"; then
+              cat "$MARKER"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Full match validation marker was not created within 180 seconds." >&2
+          exit 1
       - name: Upload simulator screenshot
         uses: actions/upload-artifact@v4
         with:
