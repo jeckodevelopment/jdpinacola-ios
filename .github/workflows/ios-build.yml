@@ -21,12 +21,12 @@ jobs:
           APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/JDPinacola.app"
           test -d "$APP_PATH"
           xcrun simctl boot "$SIMULATOR_ID"
-          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          timeout 180 xcrun simctl bootstatus "$SIMULATOR_ID" -b
           xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
-          xcrun simctl status_bar "$SIMULATOR_ID" override --time "9:41" --batteryState charged --batteryLevel 100
-          xcrun simctl launch "$SIMULATOR_ID" com.jeckodevelopment.pinacola --ui-test-game
+          timeout 30 xcrun simctl status_bar "$SIMULATOR_ID" override --time "9:41" --batteryState charged --batteryLevel 100
+          timeout 60 xcrun simctl launch "$SIMULATOR_ID" com.jeckodevelopment.pinacola --ui-test-game
           sleep 2
-          xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/JDPinacola-table.png"
+          timeout 45 xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/JDPinacola-table.png"
       - name: Upload simulator screenshot
         uses: actions/upload-artifact@v4
         with:
