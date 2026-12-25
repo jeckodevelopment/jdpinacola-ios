@@ -95,8 +95,23 @@ private final class Game: ObservableObject {
     @Published var lastComputerDiscard: PlayingCard?
 
     init() {
-        if ProcessInfo.processInfo.arguments.contains("--ui-test-game") { newGame() }
-        else { restoreSavedGame() }
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--ui-test-turn") {
+            Self.runRuleChecks()
+            newGame()
+            let initialHandCount = hand.count
+            drawStock()
+            guard let drawnCard = hand.last else { preconditionFailure("La pesca iniziale non ha distribuito una carta") }
+            selected = [drawnCard.id]
+            discardSelected()
+            precondition(hand.count == initialHandCount, "Il turno del giocatore non ha ripristinato il numero di carte")
+            precondition(!drawn, "Il turno del computer non ha restituito il controllo")
+            precondition(!lastComputerDraw.isEmpty, "Il computer non ha completato la risposta")
+        } else if arguments.contains("--ui-test-game") {
+            newGame()
+        } else {
+            restoreSavedGame()
+        }
     }
     func newGame() {
         score = 0; cpuScore = 0; round = 1
@@ -160,13 +175,13 @@ private final class Game: ObservableObject {
             let oldCards = melds[index].cards
             let combined = oldCards + cards
             guard Self.isMeld(combined) else { message = "Queste carte non possono essere aggiunte a quella combinazione."; return }
-            let alreadyDoubled = isDoubled(oldCards)
+            let alreadyDoubled = Self.isDoubled(oldCards)
             melds[index].cards = combined
             score += cards.reduce(0) { $0 + $1.points } * (alreadyDoubled ? 2 : 1)
-            if !alreadyDoubled && isDoubled(combined) { score += combined.reduce(0) { $0 + $1.points } }
+            if !alreadyDoubled && Self.isDoubled(combined) { score += combined.reduce(0) { $0 + $1.points } }
             message = "Carte aggiunte alla combinazione."
         } else {
-            melds.append(Meld(cards: cards, owner: "Tu")); score += meldPoints(cards)
+            melds.append(Meld(cards: cards, owner: "Tu")); score += Self.meldPoints(cards)
             message = "Combinazione calata. Ora puoi scartare o continuare."
         }
         hand.removeAll { selected.contains($0.id) }; selected.removeAll(); targetMeldID = nil
@@ -205,15 +220,19 @@ private final class Game: ObservableObject {
         if let candidate = Self.bestMeld(in: computerHand, containing: requiredCardID) {
             lastComputerMelds.append(candidate)
             melds.append(Meld(cards: candidate, owner: "Computer"))
-            cpuScore += meldPoints(candidate)
+            cpuScore += Self.meldPoints(candidate)
             let ids = Set(candidate.map(\.id)); computerHand.removeAll { ids.contains($0.id) }
+        } else if let requiredCardID, !attachComputerCard(withID: requiredCardID) {
+            // The pickup evaluator only accepts a top card that can be used in a meld or attachment.
+            preconditionFailure("La carta obbligatoria raccolta dal pozzo non è giocabile")
         }
         while let candidate = Self.bestMeld(in: computerHand) {
             lastComputerMelds.append(candidate)
             melds.append(Meld(cards: candidate, owner: "Computer"))
-            cpuScore += meldPoints(candidate)
+            cpuScore += Self.meldPoints(candidate)
             let ids = Set(candidate.map(\.id)); computerHand.removeAll { ids.contains($0.id) }
         }
+        while attachComputerCard() {}
         if let toss = computerHand.min(by: { $0.points < $1.points }) {
             lastComputerDiscard = toss
             computerHand.removeAll { $0.id == toss.id }; discard.append(toss)
@@ -221,6 +240,26 @@ private final class Game: ObservableObject {
         if computerHand.isEmpty { cpuScore += 100; finishRound(playerClosed: false); return }
         if stock.isEmpty { finishRound(playerClosed: false); return }
         message = "È il tuo turno. Pesca dal mazzo o dal pozzo."; saveGame()
+    }
+
+    private func attachComputerCard(withID requiredID: UUID? = nil) -> Bool {
+        let candidates = computerHand.filter { requiredID == nil || $0.id == requiredID }
+        for card in candidates {
+            for index in melds.indices where melds[index].owner == "Computer" {
+                let oldCards = melds[index].cards
+                let combined = oldCards + [card]
+                guard Self.isMeld(combined) else { continue }
+                let wasDoubled = Self.isDoubled(oldCards)
+                let oldValue = oldCards.reduce(0) { $0 + $1.points }
+                melds[index].cards = combined
+                cpuScore += card.points * (wasDoubled ? 2 : 1)
+                if !wasDoubled && Self.isDoubled(combined) { cpuScore += oldValue + card.points }
+                computerHand.removeAll { $0.id == card.id }
+                lastComputerMelds.append(combined)
+                return true
+            }
+        }
+        return false
     }
     func requestHint() {
         selected.removeAll(); targetMeldID = nil
@@ -280,8 +319,12 @@ private final class Game: ObservableObject {
             let suffix = Array(discard[index...])
             guard let first = suffix.first else { continue }
             let possibleHand = computerHand + suffix
-            guard let meld = Self.bestMeld(in: possibleHand, containing: first.id) else { continue }
-            let meldValue = meld.reduce(0) { $0 + $1.points }
+            let newMeld = Self.bestMeld(in: possibleHand, containing: first.id)
+            let canAttach = melds.contains { meld in
+                meld.owner == "Computer" && Self.isMeld(meld.cards + [first])
+            }
+            guard newMeld != nil || canAttach else { continue }
+            let meldValue = newMeld?.reduce(0) { $0 + $1.points } ?? first.points
             let pickupCost = suffix.dropFirst().reduce(0) { $0 + $1.points }
             let value = meldValue - pickupCost
             if best == nil || value > best!.value { best = (index, value) }
@@ -304,6 +347,25 @@ private final class Game: ObservableObject {
         meldCandidates(in: cards).filter { id == nil || $0.contains(where: { $0.id == id }) }
             .max { a, b in a.reduce(0) { $0 + $1.points } < b.reduce(0) { $0 + $1.points } }
     }
+    private static func runRuleChecks() {
+        let lowRun = [PlayingCard(rank: 1, suit: .hearts), PlayingCard(rank: 2, suit: .hearts), PlayingCard(rank: 3, suit: .hearts)]
+        precondition(isMeld(lowRun), "La scala Asso-2-3 deve essere valida")
+        precondition(!isMeld([lowRun[0], PlayingCard(rank: 2, suit: .clubs), lowRun[2]]), "Una scala non può cambiare seme")
+        let set = [PlayingCard(rank: 8, suit: .hearts), PlayingCard(rank: 8, suit: .diamonds), PlayingCard(rank: 8, suit: .clubs)]
+        precondition(isMeld(set), "Il tris di semi diversi deve essere valido")
+        precondition(!isMeld([PlayingCard(rank: 8, suit: .hearts), PlayingCard(rank: 8, suit: .hearts, copy: 1), set[2]]), "Un tris non può ripetere un seme")
+        let jokerRun = [PlayingCard(rank: 4, suit: .spades), PlayingCard(rank: 5, suit: .spades), PlayingCard(rank: 7, suit: .spades), PlayingCard(rank: 0, joker: true)]
+        precondition(isMeld(jokerRun), "Il jolly deve poter completare una scala")
+        let poker = Suit.allCases.map { PlayingCard(rank: 9, suit: $0) }
+        precondition(isMeld(poker) && isDoubled(poker), "Il poker naturale deve essere valido e raddoppiare")
+        precondition(meldPoints(poker) == 80, "Il punteggio del poker naturale non è corretto")
+        let cleanRun = (2...8).map { PlayingCard(rank: $0, suit: .clubs) }
+        precondition(isMeld(cleanRun) && isDoubled(cleanRun), "La scala naturale lunga deve raddoppiare")
+        precondition(meldPoints(cleanRun) == 100, "Il punteggio della scala naturale lunga non è corretto")
+        let jokerRunNotDouble = [PlayingCard(rank: 2, suit: .diamonds), PlayingCard(rank: 3, suit: .diamonds), PlayingCard(rank: 4, suit: .diamonds), PlayingCard(rank: 5, suit: .diamonds), PlayingCard(rank: 6, suit: .diamonds), PlayingCard(rank: 7, suit: .diamonds), PlayingCard(rank: 0, joker: true)]
+        precondition(isMeld(jokerRunNotDouble) && !isDoubled(jokerRunNotDouble), "Una scala con jolly non deve raddoppiare")
+    }
+
     private static func meldCandidates(in cards: [PlayingCard]) -> [[PlayingCard]] {
         let natural = cards.filter { !$0.joker }
         let joker = cards.first(where: \.joker)
@@ -362,11 +424,11 @@ private final class Game: ObservableObject {
         let gaps = zip(ranks, ranks.dropFirst()).reduce(0) { $0 + max(0, $1.1 - $1.0 - 1) }
         return ranks.count == Set(ranks).count && gaps <= cards.filter(\.joker).count && (ranks.last! - ranks.first! <= 12)
     }
-    private func meldPoints(_ cards: [PlayingCard]) -> Int {
+    private static func meldPoints(_ cards: [PlayingCard]) -> Int {
         let value = cards.reduce(0) { $0 + $1.points }
         return isDoubled(cards) ? value * 2 : value
     }
-    private func isDoubled(_ cards: [PlayingCard]) -> Bool {
+    private static func isDoubled(_ cards: [PlayingCard]) -> Bool {
         let naturalPoker = cards.count == 4 && cards.allSatisfy { !$0.joker } && Set(cards.map(\.rank)).count == 1
         let cleanLongRun = cards.count >= 7 && cards.allSatisfy { !$0.joker }
         return naturalPoker || cleanLongRun
