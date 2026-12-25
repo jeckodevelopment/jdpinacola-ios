@@ -15,7 +15,7 @@ SwiftUI iPhone version of JD Pinacola, with the JD Scopa visual language: forest
 
 ## Verifica automatica
 
-GitHub Actions compila l’app, controlla scale, gruppi, jolly e raddoppi, verifica gli attacchi e il ricalcolo del punteggio per entrambi i giocatori, avvia una partita sul simulatore, completa una pesca e uno scarto del giocatore e verifica la risposta del computer. Il job conserva uno screenshot della schermata risultante.
+GitHub Actions compila l’app, controlla scale, gruppi, jolly e raddoppi, verifica gli attacchi e il ricalcolo del punteggio per entrambi i giocatori, completa una partita automatica fino alla soglia finale, avvia un’altra partita sul simulatore, completa una pesca e uno scarto del giocatore e verifica la risposta del computer. Il job conserva uno screenshot della schermata risultante.
 
 ## Build locale
 
