@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build iPhone app
         run: xcodebuild -project JDPinacola.xcodeproj -scheme JDPinacola -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
-      - name: Boot simulator and launch app
+      - name: Launch game screen and capture screenshot
         shell: bash
         run: |
           set -euo pipefail
