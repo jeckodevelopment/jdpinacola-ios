@@ -115,6 +115,11 @@ private final class Game: ObservableObject {
             precondition(!lastComputerDraw.isEmpty, "Il computer non ha completato la risposta")
         } else if arguments.contains("--ui-test-game") {
             newGame()
+        } else if arguments.contains("--ui-test-hint") {
+            newGame()
+            requestHint()
+        } else if arguments.contains("--ui-test-rules") {
+            newGame()
         } else {
             restoreSavedGame()
         }
@@ -567,7 +572,7 @@ private final class Game: ObservableObject {
 
 struct ContentView: View {
     @StateObject private var game = Game()
-    @State private var showRules = false
+    @State private var showRules = ProcessInfo.processInfo.arguments.contains("--ui-test-rules")
     var body: some View {
         ZStack {
             Ink.felt.ignoresSafeArea()
@@ -656,8 +661,13 @@ struct ContentView: View {
         Group {
             if !game.lastComputerDraw.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 5) { Image(systemName: "desktopcomputer"); Text("ULTIMA MOSSA · COMPUTER").tracking(0.9); Spacer(); Text(game.lastComputerDraw) }
+                    HStack(spacing: 5) { Image(systemName: "desktopcomputer"); Text("ULTIMA MOSSA · COMPUTER").tracking(0.9); Spacer(minLength: 0) }
                         .font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(Ink.gold)
+                    Text(game.lastComputerDraw)
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(Ink.paper.opacity(0.88))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     HStack(spacing: 8) {
                         if game.lastComputerMelds.isEmpty { Text("Nessuna combinazione calata") .font(.system(size: 11, design: .rounded)).foregroundStyle(Ink.paper.opacity(0.8)) }
                         ForEach(Array(game.lastComputerMelds.enumerated()), id: \.offset) { _, meld in
@@ -854,3 +864,4 @@ private struct CardBack: View {
             .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
     }
 }
+

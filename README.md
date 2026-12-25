@@ -19,4 +19,10 @@ GitHub Actions compila l’app, controlla scale, gruppi, jolly e raddoppi, verif
 
 ## Build locale
 
-Apri `JDPinacola.xcodeproj` in Xcode, seleziona lo scheme `JDPinacola` e avvia su iPhone con iOS 17 o successivo.
+## Build e firma locale
+
+Apri `JDPinacola.xcodeproj` in Xcode, seleziona lo scheme `JDPinacola`, attiva la firma automatica e scegli il Team Apple in **Signing & Capabilities**. Il bundle identifier è `com.jeckodevelopment.pinacola`; se non è disponibile per il Team selezionato, impostane uno univoco. La versione iniziale è 1.0 (build 1), con iOS 17 come versione minima.
+
+## Materiali di rilascio
+
+La scheda App Store, la bozza dell’informativa e i passaggi per TestFlight sono in [`store-assets/APP-STORE-IT.md`](store-assets/APP-STORE-IT.md). La privacy policy va pubblicata a un URL pubblico prima dell’invio ad Apple.

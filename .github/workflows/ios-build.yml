@@ -12,8 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build iPhone app
-        run: xcodebuild -project JDPinacola.xcodeproj -scheme JDPinacola -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
-      - name: Launch game screen and capture screenshot
+        run: |
+          set -euo pipefail
+          xcodebuild -project JDPinacola.xcodeproj -scheme JDPinacola -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project JDPinacola.xcodeproj -scheme JDPinacola -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
+      - name: Capture App Store screens on iPhone simulator
         shell: bash
         run: |
           set -euo pipefail
@@ -25,9 +28,15 @@ jobs:
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
           xcrun simctl status_bar "$SIMULATOR_ID" override --time "9:41" --batteryState charged --batteryLevel 100
-          xcrun simctl launch "$SIMULATOR_ID" com.jeckodevelopment.pinacola --ui-test-turn
-          sleep 2
-          xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/JDPinacola-table.png"
+          mkdir -p "$RUNNER_TEMP/store-screenshots/raw"
+          APP_ID=com.jeckodevelopment.pinacola
+          for MODE in game turn hint rules; do
+            xcrun simctl terminate "$SIMULATOR_ID" "$APP_ID" || true
+            xcrun simctl launch "$SIMULATOR_ID" "$APP_ID" "--ui-test-$MODE"
+            sleep 2
+            xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/store-screenshots/raw/JDPinacola-$MODE.png"
+          done
+          swift store-assets/render-store-screenshots.swift "$RUNNER_TEMP/store-screenshots/raw" "$RUNNER_TEMP/store-screenshots/store-ready"
       - name: Complete an automated full match
         shell: bash
         run: |
@@ -50,6 +59,7 @@ jobs:
       - name: Upload simulator screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: pinacola-iphone-simulator
-          path: ${{ runner.temp }}/JDPinacola-table.png
+          name: jd-pinacola-app-store-screenshots
+          path: ${{ runner.temp }}/store-screenshots/
           if-no-files-found: error
+
