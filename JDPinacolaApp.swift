@@ -96,7 +96,12 @@ private final class Game: ObservableObject {
 
     init() {
         let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("--ui-test-turn") {
+        if arguments.contains("--ui-test-full-match") {
+            Self.runRuleChecks()
+            runAttachmentChecks()
+            runFullMatchCheck()
+            newGame()
+        } else if arguments.contains("--ui-test-turn") {
             Self.runRuleChecks()
             runAttachmentChecks()
             newGame()
@@ -147,6 +152,72 @@ private final class Game: ObservableObject {
         roundEnded = false
         layDown()
         precondition(melds[0].cards.count == 4 && score == 25, "L’attacco del giocatore non ha aggiornato la combinazione e il punteggio")
+    }
+
+    private func runFullMatchCheck() {
+        newGame()
+        var completedTurns = 0
+        while !gameOver && completedTurns < 3000 {
+            if roundEnded {
+                nextRound()
+                continue
+            }
+            if !drawn {
+                if stock.isEmpty {
+                    finishRound(playerClosed: false)
+                    continue
+                }
+                drawStock()
+            }
+            guard drawn else { preconditionFailure("La partita automatica non è riuscita a pescare") }
+            while drawn && !roundEnded && !gameOver {
+                if let requiredCardID {
+                    guard let meld = Self.bestMeld(in: hand, containing: requiredCardID) else {
+                        preconditionFailure("La partita automatica non ha giocato la carta obbligatoria")
+                    }
+                    selected = Set(meld.map(\.id))
+                    layDown()
+                    continue
+                }
+                if let meld = Self.bestMeld(in: hand) {
+                    selected = Set(meld.map(\.id))
+                    layDown()
+                    continue
+                }
+                if let attachment = bestPlayerAttachment() {
+                    selected = [attachment.card.id]
+                    targetMeldID = attachment.meldID
+                    layDown()
+                    continue
+                }
+                break
+            }
+            if roundEnded || gameOver { continue }
+            guard drawn, let card = suggestedDiscard() else {
+                preconditionFailure("La partita automatica non ha trovato una carta da scartare")
+            }
+            selected = [card.id]
+            discardSelected()
+            completedTurns += 1
+        }
+        precondition(gameOver, "La partita automatica non ha raggiunto una conclusione in 3000 turni")
+        precondition(score >= 1000 || cpuScore >= 1000, "La partita è terminata senza raggiungere la soglia")
+        let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("jd-pinacola-full-match-passed.txt")
+        do {
+            try Data("OK \(score) \(cpuScore) \(completedTurns)".utf8).write(to: marker, options: .atomic)
+        } catch {
+            preconditionFailure("Impossibile scrivere il risultato del test di partita completa")
+        }
+    }
+
+    private func bestPlayerAttachment() -> (card: PlayingCard, meldID: UUID)? {
+        for meld in melds where meld.owner == "Tu" {
+            if let card = hand.first(where: { Self.isMeld(meld.cards + [$0]) }) {
+                return (card, meld.id)
+            }
+        }
+        return nil
     }
 
     func newGame() {
