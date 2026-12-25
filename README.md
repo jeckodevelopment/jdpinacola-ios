@@ -1,22 +1,22 @@
 # JD Pinacola for iPhone
 
-SwiftUI iPhone prototype for JD Pinacola, using the existing JD Scopa visual language: forest green felt, ivory cards, and brass gold accents.
+SwiftUI iPhone version of JD Pinacola, with the JD Scopa visual language: forest green felt, ivory playing cards, and brass gold accents.
 
-## Current scope
+## Funzioni
 
-- Start screen, rules sheet, and portrait game table
-- Two 52-card decks plus four jokers, dealt as 13 cards to each player
-- Draw from the stock or collect a discard and the cards above it
-- Lay down runs and sets, add cards to your own combinations, then discard
-- Simple computer opponent that evaluates discard pickups, lays down available melds, and discards
-- Base meld scoring, natural poker and clean long-run doubling, and closing bonus
-- Multiple hands with cumulative scores toward 1000 points
-- Local save and resume through iOS UserDefaults, including a turn in progress
+- Partita in portrait con regole consultabili e suggerimenti contestuali
+- Due mazzi francesi e quattro jolly, 13 carte iniziali per giocatore
+- Pesca dal mazzo o raccolta dal pozzo, incluse tutte le carte successive
+- Calata di scale e gruppi, attacchi alle combinazioni già aperte e scarto
+- Turno del computer con raccolta, nuove combinazioni, attacchi e scarto
+- Punteggio per carte, raddoppio di poker naturale e scale pulite lunghe, bonus di chiusura
+- Partite a più smazzate fino alla soglia di 1000 punti
+- Salvataggio e ripresa locale, annullamento della pesca e ordinamento della mano
 
-## Still to refine
+## Verifica automatica
 
-The computer opponent uses a simple strategy and does not attach cards to existing melds. Rule edge cases and scoring need a full manual playthrough. The interface also needs device-size review. This prototype is not prepared for App Review.
+GitHub Actions compila l’app, esegue controlli sulle regole di scale, gruppi, jolly e raddoppi, avvia una partita sul simulatore, completa una pesca e uno scarto del giocatore e verifica la risposta del computer. Il job conserva uno screenshot della schermata risultante.
 
-## Build
+## Build locale
 
-Open `JDPinacola.xcodeproj` in Xcode and build the `JDPinacola` scheme for an iOS 17 or later device. GitHub Actions runs the unsigned iOS build for pushes to `main` and pull requests.
+Apri `JDPinacola.xcodeproj` in Xcode, seleziona lo scheme `JDPinacola` e avvia su iPhone con iOS 17 o successivo.
