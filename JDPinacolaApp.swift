@@ -601,6 +601,7 @@ private struct CardFace: View {
             RoundedRectangle(cornerRadius: w * 0.14).stroke(.white.opacity(0.75), lineWidth: 0.8)
             RoundedRectangle(cornerRadius: w * 0.105).stroke(Ink.felt.opacity(0.22), lineWidth: 0.7).padding(w * 0.055)
             RoundedRectangle(cornerRadius: w * 0.09).stroke(Ink.gold.opacity(0.27), lineWidth: 0.55).padding(w * 0.105)
+
             if card?.joker == true {
                 VStack(spacing: 2) {
                     Text("JD").font(.system(size: w * 0.24, weight: .black, design: .serif)).tracking(1)
@@ -608,39 +609,39 @@ private struct CardFace: View {
                     Text("JOLLY").font(.system(size: w * 0.12, weight: .black, design: .rounded)).tracking(1.1)
                 }.foregroundStyle(Ink.gold)
             } else {
+                Group {
+                    if ["J", "Q", "K"].contains(value) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: w * 0.11).fill(tone.opacity(0.055))
+                            RoundedRectangle(cornerRadius: w * 0.11).stroke(tone.opacity(0.24), lineWidth: 0.75).padding(2)
+                            VStack(spacing: 0) {
+                                Text("✦").font(.system(size: w * 0.12, weight: .medium, design: .serif))
+                                Text(suit).font(.system(size: w * 0.34, weight: .regular, design: .serif))
+                                HStack(spacing: 3) {
+                                    Rectangle().fill(tone.opacity(0.35)).frame(height: 0.7)
+                                    Text(value).font(.system(size: w * 0.20, weight: .black, design: .serif))
+                                    Rectangle().fill(tone.opacity(0.35)).frame(height: 0.7)
+                                }.padding(.horizontal, 4)
+                                Text(suit).font(.system(size: w * 0.34, weight: .regular, design: .serif)).rotationEffect(.degrees(180))
+                                Text("✦").font(.system(size: w * 0.12, weight: .medium, design: .serif))
+                            }
+                        }.frame(width: w * 0.68, height: h * 0.61).foregroundStyle(tone)
+                    } else if let rank = card?.rank, (2...10).contains(rank) {
+                        pipGrid(rank: rank, suit: suit, width: w, tone: tone)
+                            .frame(width: w * 0.72, height: h * 0.66)
+                    } else {
+                        Text(suit).font(.system(size: w * 0.55, weight: .regular, design: .serif))
+                            .foregroundStyle(tone)
+                    }
+                }
                 VStack(spacing: 0) {
                     HStack(alignment: .top) { corner(value: value, suit: suit, tone: tone, width: w); Spacer(minLength: 0) }
-                        .padding(w * 0.10)
-                    Spacer(minLength: 1)
-                    Group {
-                        if ["J", "Q", "K"].contains(value) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: w * 0.11).fill(tone.opacity(0.055)).padding(w * 0.16)
-                                RoundedRectangle(cornerRadius: w * 0.11).stroke(tone.opacity(0.24), lineWidth: 0.75).padding(w * 0.20)
-                                VStack(spacing: 0) {
-                                    Text("✦").font(.system(size: w * 0.12, weight: .medium, design: .serif))
-                                    Text(suit).font(.system(size: w * 0.34, weight: .regular, design: .serif))
-                                    HStack(spacing: 3) {
-                                        Rectangle().fill(tone.opacity(0.35)).frame(height: 0.7)
-                                        Text(value).font(.system(size: w * 0.20, weight: .black, design: .serif))
-                                        Rectangle().fill(tone.opacity(0.35)).frame(height: 0.7)
-                                    }.padding(.horizontal, w * 0.23)
-                                    Text(suit).font(.system(size: w * 0.34, weight: .regular, design: .serif)).rotationEffect(.degrees(180))
-                                    Text("✦").font(.system(size: w * 0.12, weight: .medium, design: .serif))
-                                }
-                            }
-                        } else if let rank = card?.rank, (2...10).contains(rank) {
-                            pipGrid(rank: rank, suit: suit, width: w, tone: tone)
-                        } else {
-                            Text(suit).font(.system(size: w * 0.55, weight: .regular, design: .serif)).foregroundStyle(tone)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Spacer(minLength: 1)
+                    Spacer(minLength: 0)
                     HStack { Spacer(minLength: 0); corner(value: value, suit: suit, tone: tone, width: w).rotationEffect(.degrees(180)) }
-                        .padding(w * 0.10)
                 }
+                .padding(w * 0.10)
             }
+
             if selected {
                 RoundedRectangle(cornerRadius: w * 0.14).stroke(Ink.gold, lineWidth: max(2, w * 0.06))
                     .shadow(color: Ink.gold.opacity(0.65), radius: 4)
@@ -667,7 +668,7 @@ private struct CardFace: View {
             ForEach(Array(rows[rank].enumerated()), id: \.offset) { _, count in
                 HStack(spacing: width * 0.08) {
                     ForEach(0..<count, id: \.self) { _ in
-                        Text(suit).font(.system(size: width * 0.19, weight: .bold, design: .serif))
+                        Text(suit).font(.system(size: width * 0.18, weight: .bold, design: .serif))
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
