@@ -605,12 +605,14 @@ struct ContentView: View {
                 header.padding(.horizontal, 15).padding(.top, 5)
                 opponent.padding(.top, 9)
                 computerMove.padding(.horizontal, 18).padding(.top, 3)
+                Spacer(minLength: 10)
                 meldArea
                     .frame(height: game.melds.isEmpty ? 72 : min(112, max(92, geo.size.height * 0.13)))
                     .padding(.horizontal, 14).padding(.top, 5)
                 tableCenter
                     .frame(height: min(112, max(96, geo.size.height * 0.14)))
                     .padding(.horizontal, 14).padding(.top, 5)
+                Spacer(minLength: 10)
                 Text(game.message)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .multilineTextAlignment(.center)
@@ -632,6 +634,7 @@ struct ContentView: View {
                         .padding(.horizontal, 18).padding(.top, 5)
                 }
                 handView(width: geo.size.width).padding(.top, 6)
+                Spacer(minLength: 10)
                 actions.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 4)
                 if game.roundEnded {
                     Button { game.gameOver ? game.newGame() : game.nextRound() } label: {
