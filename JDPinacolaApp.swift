@@ -716,7 +716,7 @@ struct ContentView: View {
                                     .tracking(0.5)
                                     .foregroundStyle(game.targetMeldID == meld.id ? Ink.gold : Ink.muted)
                                 HStack(spacing: 2) {
-                                    ForEach(meld.cards) { card in
+                                    ForEach(orderedMeldCards(meld.cards)) { card in
                                         CardFace(compact: true, card: card, cardWidth: 31, cardHeight: 48.4)
                                     }
                                 }
@@ -763,6 +763,50 @@ struct ContentView: View {
         .background(Ink.felt.opacity(0.36), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.paper.opacity(0.07), lineWidth: 1))
     }
+    private func orderedHandCards(_ cards: [PlayingCard]) -> [PlayingCard] {
+        let suitOrder = Dictionary(uniqueKeysWithValues: Suit.allCases.enumerated().map { ($0.element, $0.offset) })
+        return cards.sorted {
+            let leftSuit = suitOrder[$0.suit, default: 0]
+            let rightSuit = suitOrder[$1.suit, default: 0]
+            if leftSuit != rightSuit { return leftSuit < rightSuit }
+            let leftRank = $0.joker ? 15 : $0.rank
+            let rightRank = $1.joker ? 15 : $1.rank
+            if leftRank != rightRank { return leftRank < rightRank }
+            return $0.copy < $1.copy
+        }
+    }
+
+    private func orderedMeldCards(_ cards: [PlayingCard]) -> [PlayingCard] {
+        let naturals = cards.filter { !$0.joker }
+        let jokers = cards.filter(\.joker)
+        guard !naturals.isEmpty else { return cards }
+        let rankSet = Set(naturals.map(\.rank))
+        if rankSet.count == 1 {
+            let suitOrder = Dictionary(uniqueKeysWithValues: Suit.allCases.enumerated().map { ($0.element, $0.offset) })
+            return naturals.sorted { suitOrder[$0.suit, default: 0] < suitOrder[$1.suit, default: 0] } + jokers
+        }
+
+        let aceHigh = naturals.contains { $0.rank == 1 } && naturals.contains { $0.rank >= 11 }
+        func sequenceRank(_ card: PlayingCard) -> Int {
+            card.rank == 1 && aceHigh ? 14 : card.rank
+        }
+        let sortedNaturals = naturals.sorted { sequenceRank($0) < sequenceRank($1) }
+        guard !jokers.isEmpty else { return sortedNaturals }
+
+        let ranks = sortedNaturals.map(sequenceRank)
+        var jokerRank = ranks[0] - 1
+        for (lower, upper) in zip(ranks, ranks.dropFirst()) where upper - lower > 1 {
+            jokerRank = lower + 1
+            break
+        }
+        if jokerRank < 1 { jokerRank = ranks.last! + 1 }
+        return (sortedNaturals + jokers).sorted {
+            let leftRank = $0.joker ? jokerRank : sequenceRank($0)
+            let rightRank = $1.joker ? jokerRank : sequenceRank($1)
+            return leftRank < rightRank
+        }
+    }
+
     private func handView(width: CGFloat) -> some View {
         let columns = max(1, (game.hand.count + 1) / 2)
         let cardW = min(54, max(32, (width - 34 - CGFloat(max(0, columns - 1) * 4)) / CGFloat(columns)))
@@ -772,13 +816,14 @@ struct ContentView: View {
                 Text("LA TUA MANO").tracking(1.0)
                 Spacer()
                 Text("\(game.hand.count) carte")
-                Button("Ordina") { game.hand.sort { $0.suit.rawValue < $1.suit.rawValue } }.foregroundStyle(Ink.gold)
+                Button("Ordina") { game.hand = orderedHandCards(game.hand) }.foregroundStyle(Ink.gold)
             }
             .font(.system(size: 9, weight: .semibold, design: .rounded))
             .foregroundStyle(Ink.muted)
             .padding(.horizontal, 17)
-            let firstRow = Array(game.hand.prefix(columns))
-            let secondRow = Array(game.hand.dropFirst(columns))
+            let orderedHand = orderedHandCards(game.hand)
+            let firstRow = Array(orderedHand.prefix(columns))
+            let secondRow = Array(orderedHand.dropFirst(columns))
             HStack(spacing: 4) {
                 ForEach(firstRow) { card in handCard(card, width: cardW, height: cardH) }
             }
